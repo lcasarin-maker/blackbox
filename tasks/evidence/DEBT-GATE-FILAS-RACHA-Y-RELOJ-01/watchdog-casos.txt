@@ -1,0 +1,20 @@
+## A. unit disabled (real host) + DECISIONS entry: direct run of the row argv
+disabled
+COULD_NOT_RUN (disabled by decision 2026-12-01, non-blocking): bb-usable.service is disabled on purpose (DECISIONS.md); no automatic reboot on a hang while it stays disabled
+rc=0
+
+## B. unit ENABLED (PATH shim reporting enabled; real unit untouched) -> falls through to the test and fails
+E     ...Full output truncated (16 lines hidden), use '-vv' to show
+=========================== short test summary info ============================
+FAILED tests/test_debt_registration_controls.py::test_debt_skip_test_demonio_al_dia_52
+1 failed in 1.14s
+rc=1
+
+## C. unit disabled but DECISIONS entry missing -> falls through and fails
+=========================== short test summary info ============================
+ERROR tests/test_debt_registration_controls.py - FileNotFoundError: [Errno 2]...
+4 warnings, 1 error in 0.31s
+rc=4
+
+## D. Temis snapshot, pre-push, change in tools/atom_gpu_telemetry.py (row applies); temis_rc=0
+watchdog-runtime-required pass exit 0 | stdout: COULD_NOT_RUN (disabled by decision 2026-12-01, non-blocking): bb-usable.service is disabled on purpose (DECISIONS.md); no automatic reboot on a hang while it stays disabled
