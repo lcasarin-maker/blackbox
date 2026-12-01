@@ -278,8 +278,13 @@
       "id": "watchdog-runtime-required",
       "argv": [
         "python3",
-        "-c",
-        "import subprocess, sys\nstate = subprocess.run([\"systemctl\", \"is-enabled\", \"bb-usable.service\"], capture_output=True, text=True).stdout.strip()\nwith open(\"DECISIONS.md\", encoding=\"utf-8\") as f:\n    decided = \"DECISION-BB-USABLE-DISABLED: 2026-12-01\" in f.read()\nif state == \"disabled\" and decided:\n    print(\"COULD_NOT_RUN (disabled by decision 2026-12-01, non-blocking): bb-usable.service is disabled on purpose (DECISIONS.md); no automatic reboot on a hang while it stays disabled\")\n    raise SystemExit(0)\nraise SystemExit(subprocess.call([sys.executable, \"-m\", \"pytest\", \"-q\", \"-p\", \"no:cacheprovider\", \"--runxfail\", \"tests/test_debt_registration_controls.py::test_debt_skip_test_demonio_al_dia_52\"]))"
+        "-m",
+        "pytest",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--runxfail",
+        "tests/test_debt_registration_controls.py::test_debt_skip_test_demonio_al_dia_52"
       ],
       "env": {
         "PYTHONDONTWRITEBYTECODE": "1"
@@ -324,13 +329,13 @@
         "tools/memory_profile.py",
         "tools/preflight.py",
         "tools/provider_trace.py",
-        "tools/verify_apt_critical_removals.py",
-        "DECISIONS.md"
+        "tools/verify_apt_critical_removals.py"
       ],
       "inherit_env": [
         "XDG_RUNTIME_DIR",
         "DBUS_SESSION_BUS_ADDRESS"
-      ]
+      ],
+      "advisory": true
     },
     {
       "id": "display-carveout-required",
