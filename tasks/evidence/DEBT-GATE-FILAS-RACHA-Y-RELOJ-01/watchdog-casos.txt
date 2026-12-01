@@ -18,3 +18,9 @@ rc=4
 
 ## D. Temis snapshot, pre-push, change in tools/atom_gpu_telemetry.py (row applies); temis_rc=0
 watchdog-runtime-required pass exit 0 | stdout: COULD_NOT_RUN (disabled by decision 2026-12-01, non-blocking): bb-usable.service is disabled on purpose (DECISIONS.md); no automatic reboot on a hang while it stays disabled
+
+## E. does the installed Temis support `advisory` (Delfos PR #207, 2026-12-01)? NO
+$ temis --repo <tmp> verify --hook pre-push   (row with "advisory": true; both ~/data/delfos/bin/temis and the ~/.local/bin/temis dispatcher, version 1.1.0)
+{"could_not_run":1,"error":"unknown field `advisory`, expected one of `id`, `argv`, `policy`, `timeout_ms`, ... `memory_max` at line 1 column 104"}
+rc=2
+Using the field would break the whole contract. The wrapper stays; row state in the snapshot is case D above (pass, temis_rc=0).

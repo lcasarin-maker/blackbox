@@ -592,3 +592,11 @@ Se descartan volver a habilitarla ahora y quitar la fila. Riesgo aceptado:
 mientras esté deshabilitada no hay reinicio automático ante un cuelgue
 (el atasco del 2026-10-16 mostró que ese reinicio es lo que el watchdog hace).
 Para volver a exigir el vigilante: habilitar la unidad (o borrar esta entrada).
+
+Nota (2026-12-01): el Temis instalado (`~/data/delfos/bin/temis` 1.1.0, binario
+del 2026-11-30) no conoce `advisory` (Delfos PR #207, 2026-12-01): rechaza el
+contrato entero con `unknown field advisory` (rc 2 en todas las filas). Se
+conserva el envoltorio de `watchdog-runtime-required`. Cuando se instale un
+Temis con `advisory`: quitar el envoltorio, dejar el comando original y poner
+`advisory: true` mientras la unidad siga deshabilitada; quitar `advisory` al
+rehabilitar `bb-usable.service`.
