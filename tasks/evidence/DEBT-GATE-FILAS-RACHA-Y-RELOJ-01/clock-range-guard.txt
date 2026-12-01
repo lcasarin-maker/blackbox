@@ -1,0 +1,6 @@
+clock-gpu-ab-required now checks `git diff --name-only $TEMIS_BASE HEAD -- <10 clock-policy paths>` itself; empty -> exit 0 with NOT_APPLICABLE.
+Snapshot (clone with only this row; temis verify --hook pre-push --impact-base origin/master; new Temis 65ce8ccf19d7):
+case 1 (this branch: temis.json changed, no clock-policy file): temis_rc=0, row pass exit 0
+  NOT_APPLICABLE: no clock-policy file changed in 3a87378e4e76..HEAD; GPU clock-cap A/B evidence not required
+case 2 (plus a change to adopted/system-config/etc_systemd_system_atom-clock-lock.service): temis_rc=2, row could_not_run exit 2
+  ...matched clock-cap/workload runs, OEM-safe threshold, and applied-policy rollback readback are missing (A/B: raw timestamped GPU clock-cap command capture missing or malformed)
