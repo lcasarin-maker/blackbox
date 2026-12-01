@@ -1,0 +1,28 @@
+=== CONTROL NEGATIVO ===
+timestamp: 2026-12-01T12:05:53+00:00
+veredicto: CUBIERTO
+rc_herramienta: 0
+rc_prueba: 1
+worktree: ~/orca/workspaces/blackbox/bb-termico-cpu
+guarda: tools/atom_gpu_telemetry.py:peak > 88
+modo_mutacion: patron
+archivo_mutado: tools/atom_gpu_telemetry.py
+sha256_original: f13fb83e4a3e10c8d9246f027686f9e164ae3073d97afd98f8a6b072aded59b5
+sha256_mutado: 9d680ecb091f73e45f13cf69c7a178daededee684956cc17a5221808c73c6e39
+comando: python3 -m pytest -q -p no:cacheprovider tests/test_thermal_load_hysteresis.py
+compilacion: no_aplica
+--- stdout ---
+F                                                                        [100%]
+=================================== FAILURES ===================================
+__________________________ test_load_state_hysteresis __________________________
+tests/test_thermal_load_hysteresis.py:9: in test_load_state_hysteresis
+    assert read(90) == 'sostenida'
+E   AssertionError: assert 'normal' == 'sostenida'
+E     
+E     - sostenida
+E     + normal
+=========================== short test summary info ============================
+FAILED tests/test_thermal_load_hysteresis.py::test_load_state_hysteresis - As...
+1 failed in 0.07s
+--- stderr ---
+=== FIN CONTROL NEGATIVO ===

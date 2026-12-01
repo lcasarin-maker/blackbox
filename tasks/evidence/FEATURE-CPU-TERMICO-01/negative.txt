@@ -1,0 +1,28 @@
+=== CONTROL NEGATIVO ===
+timestamp: 2026-12-01T12:05:46+00:00
+veredicto: CUBIERTO
+rc_herramienta: 0
+rc_prueba: 1
+worktree: ~/orca/workspaces/blackbox/bb-termico-cpu
+guarda: tools/atom_gpu_telemetry.py:old[0] != start
+modo_mutacion: patron
+archivo_mutado: tools/atom_gpu_telemetry.py
+sha256_original: f13fb83e4a3e10c8d9246f027686f9e164ae3073d97afd98f8a6b072aded59b5
+sha256_mutado: 3d9c4e04b41f757d2841930b0b8e47fd2312d9487d8bda94c387f0e72b4315bb
+comando: python3 -m pytest -q -p no:cacheprovider tests/test_thermal_cpu_attribution.py
+compilacion: no_aplica
+--- stdout ---
+F.                                                                       [100%]
+=================================== FAILURES ===================================
+_______________________ test_cpu_interval_and_pid_reuse ________________________
+tests/test_thermal_cpu_attribution.py:24: in test_cpu_interval_and_pid_reuse
+    assert telemetry.top_process_cpu(second, telemetry.read_process_cpu(tmp_path), 2.0, 100, 4096) == []
+E   AssertionError: assert [{'cgroup': '...id': 42, ...}] == []
+E     
+E     Left contains one more item: {'cgroup': '/user.slice', 'comm': 'new', 'cpu_pct': 100.0, 'pid': 42, ...}
+E     Use -v to get more diff
+=========================== short test summary info ============================
+FAILED tests/test_thermal_cpu_attribution.py::test_cpu_interval_and_pid_reuse
+1 failed, 1 passed in 0.14s
+--- stderr ---
+=== FIN CONTROL NEGATIVO ===

@@ -1374,7 +1374,10 @@ def _alarmas(zonas: list[dict], umbrales: dict, estado: dict, *,
 
 
 def _alarmas_sostenidas(zonas: list[dict], umbrales: dict, estado: dict) -> list[dict]:
-    """Eventos de calor sostenido y de alerta absoluta, por zona.
+    """Window-based thermal alarms and absolute-temperature alerts, per zone.
+
+    The window alarm is independent of the 88/80 C load state published by
+    `_estado_termico`; neither its window nor its threshold controls that state.
 
     `temp_sostenida`: la ventana de las ultimas `SOSTENIDA_MUESTRAS` lecturas esta llena y al menos
     `SOSTENIDA_FRACCION` de ellas cae en la banda caliente (umbral menos `SOSTENIDA_BANDA_C`); una sola vez por
@@ -1412,18 +1415,67 @@ def _alarmas_sostenidas(zonas: list[dict], umbrales: dict, estado: dict) -> list
     return eventos
 
 
+def read_process_cpu(proc_dir: Path = Path("/proc")) -> dict:
+    result = {}
+    for path in proc_dir.iterdir():
+        if not path.name.isdigit():
+            continue
+        try:
+            raw = (path / "stat").read_text()
+            end = raw.rindex(")")
+            comm = raw[raw.index("(") + 1:end]
+            fields = raw[end + 2:].split()
+            ticks = int(fields[11]) + int(fields[12])
+            start = int(fields[19])
+            rss = int(fields[21])
+            cgroup = (path / "cgroup").read_text().splitlines()
+            cgroup = next((line.split(":", 2)[2] for line in cgroup if line.startswith("0::")), None)
+            result[int(path.name)] = (start, ticks, comm, rss, cgroup)
+        except (OSError, ValueError, IndexError):
+            continue
+    return result
+
+
+def top_process_cpu(previous: dict, current: dict, seconds: float, ticks_per_second: int, page_size: int) -> list:
+    if seconds <= 0:
+        return []
+    result = []
+    for pid, (start, ticks, comm, rss, cgroup) in current.items():
+        old = previous.get(pid)
+        if old is None or old[0] != start or ticks < old[1]:
+            continue
+        result.append({"pid": pid, "comm": comm, "cpu_pct": round(100 * (ticks - old[1]) / ticks_per_second / seconds, 2),
+                       "rss_bytes": rss * page_size, "cgroup": cgroup})
+    return sorted(result, key=lambda row: (-row["cpu_pct"], row["pid"]))[:10]
+
+
+_process_cpu_previous = None
+
+
 def _estado_termico(estado: dict, zonas: list[dict]) -> dict:
     """Foto del estado termico actual: `normal`, `sostenida` o `sobre_100`, y desde cuando. La leen el vigilante
     de avisos (`tools/aviso_termico.py`) y cualquiera que necesite saberlo sin recorrer un jsonl de 150 MB.
     `actualizado` es el latido: quien lea un archivo con latido viejo debe tratar el estado como DESCONOCIDO,
-    no como `normal`."""
+    no como `normal`.
+
+    The load state enters above 88 C and exits below 80 C. The zone list
+    contains current readings above 88 C and may be empty during hysteresis.
+    The window-based `temp_sostenida` alarm is independent of this state."""
     st = estado.get("sostenida", {})
     sobre = sorted(n for n, s in st.items() if s["abs"])
-    sost = sorted(n for n, s in st.items() if s["activa"])
-    actual = "sobre_100" if sobre else ("sostenida" if sost else "normal")
+    temps = {z["zona"]: z["temp_c"] for z in zonas if z.get("temp_c") is not None}
+    active = estado.get("load_hot", False)
+    if temps:
+        peak = max(temps.values())
+        if peak > 88:
+            active = True
+        elif peak < 80:
+            active = False
+    estado["load_hot"] = active
+    sost = sorted(n for n, temp in temps.items() if temp > 88) if active else []
+    actual = "sobre_100" if sobre else ("sostenida" if active else "normal")
     if estado.get("termico_estado") != actual:
         estado["termico_estado"], estado["termico_desde"] = actual, _ahora()
-    temps = {z["zona"]: z["temp_c"] for z in zonas if z.get("temp_c") is not None}
     pico = max(temps.items(), key=lambda kv: kv[1]) if temps else (None, None)
     return {"esquema": "bb-estado-termico/2", "estado": actual, "admite_carga": actual == "normal",
             "desde": estado["termico_desde"], "zona_mas_caliente": pico[0], "temp_c": pico[1], "zonas_en_sostenida": sost, "zonas_sobre_100": sobre,
@@ -1734,7 +1786,24 @@ def muestrear(umbrales: dict, estado: dict, *, escribir: bool = True,
     """Una iteración: la muestra siempre, más las alarmas que hayan cambiado
     de estado, más la mitigación si corresponde. Devuelve todo lo emitido
     para que los tests lo inspeccionen."""
+    global _process_cpu_previous
     zonas = leer_zonas()
+    now = time.monotonic()
+    try:
+        current = read_process_cpu()
+        if any(z.get("temp_c") is not None and z["temp_c"] > 85 for z in zonas):
+            if _process_cpu_previous is None:
+                cpu_top = None
+            else:
+                previous_time, previous = _process_cpu_previous
+                cpu_top = top_process_cpu(previous, current, now - previous_time,
+                                          os.sysconf("SC_CLK_TCK"), os.sysconf("SC_PAGE_SIZE"))
+        else:
+            cpu_top = None
+        _process_cpu_previous = (now, current)
+    except OSError:
+        _process_cpu_previous = None
+        cpu_top = None
     ts = _ahora()
     boot_id = _boot_id()
     gpu = leer_gpu()
@@ -1752,6 +1821,8 @@ def muestrear(umbrales: dict, estado: dict, *, escribir: bool = True,
                **gpu, "gpu_calidad": gpu_calidad,
                **leer_memoria_sistema(), **leer_psi_memoria(),
                **leer_vllm_metrics(), "zonas": zonas}
+    if any(z.get("temp_c") is not None and z["temp_c"] > 85 for z in zonas):
+        muestra["cpu_processes"] = cpu_top
     # Los procesos de GPU cuestan una invocación extra de nvidia-smi: 1 de
     # cada PROCESOS_GPU_CADA muestras, no todas.
     ciclo = estado.get("ciclo_procs_gpu", 0)

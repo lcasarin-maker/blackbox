@@ -591,3 +591,10 @@ automático ante un cuelgue.
 
 **Al rehabilitar `bb-usable.service` hay que quitar `advisory` de la fila**:
 si no, un vigilante roto dejaría de bloquear el push.
+## 2026-12-01 · Atribución de CPU en picos térmicos
+
+Luis decide registrar junto a cada muestra con alguna zona por encima de 85 °C los diez procesos con mayor CPU durante el intervalo, con PID, nombre, porcentaje, RSS y cgroup. Los contadores previos se conservan sólo en memoria y se descartan los PID que desaparecen; la primera muestra caliente declara ausencia de intervalo previo. Se descartan el registro continuo de procesos por crecimiento del log y omitir la atribución.
+
+## 2026-12-01 · Histéresis del control de carga térmica
+
+Luis decide congelar la carga pausable cuando una zona supera 88 °C y liberarla cuando la temperatura máxima baja de 80 °C. Se descarta conservar el umbral anterior de calor sostenido para gobernar esa carga.

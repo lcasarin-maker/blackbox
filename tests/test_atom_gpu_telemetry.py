@@ -1498,7 +1498,7 @@ def test_destino_del_aviso_el_sampler_publica_el_estado_y_el_vigilante_lo_convie
     for _ in range(agt.SOSTENIDA_MUESTRAS - 1):
         agt.muestrear(umbrales, estado, escribir=True)
     antes = json.loads(agt.ESTADO_TERMICO_PATH.read_text(encoding="utf-8"))
-    assert antes["estado"] == "normal"  # control: con 59 lecturas la ventana no esta llena
+    assert antes["estado"] == "sostenida"  # load control reacts immediately above 88 C
     agt.muestrear(umbrales, estado, escribir=True)
     dato = json.loads(agt.ESTADO_TERMICO_PATH.read_text(encoding="utf-8"))
     assert dato["esquema"] == "bb-estado-termico/2" and dato["estado"] == "sostenida" and dato["zona_mas_caliente"].startswith("thermal_zone")
@@ -1519,3 +1519,29 @@ def test_si_el_directorio_de_estado_no_es_escribible_el_muestreo_no_se_cae(therm
     ev = agt.muestrear(agt.leer_umbrales(), _estado(), escribir=True)
     assert ev and ev[0]["evento"] == "muestra"  # el instrumento sigue midiendo aunque no pueda publicar
     assert not (ocupado / "e.json").exists()  # control: de verdad no pudo publicar
+
+
+def test_cpu_attribution_only_above_85(thermal, gpu_ok, monkeypatch):
+    snapshots = iter([{42: (1, 100, 'worker', 1, '/')},
+                      {42: (1, 200, 'worker', 1, '/')},
+                      {42: (1, 300, 'worker', 1, '/')}])
+    clock = iter([10.0, 11.0, 12.0])
+    monkeypatch.setattr(agt, '_process_cpu_previous', None)
+    monkeypatch.setattr(agt, 'read_process_cpu', lambda: next(snapshots))
+    monkeypatch.setattr(agt.time, 'monotonic', lambda: next(clock))
+    monkeypatch.setattr(agt, 'vigilar_journal', lambda state: ([], None))
+    monkeypatch.setattr(agt, 'mitigar', lambda *args, **kwargs: [])
+    monkeypatch.setattr(agt, '_alarmas', lambda *args: [])
+    monkeypatch.setattr(agt, '_alarmas_sostenidas', lambda *args: [])
+    for i in range(7):
+        _fijar_temp(thermal, i, 85)
+    state = _estado()
+    tracker = type('Tracker', (), {'observar': lambda self, *a, **kw: {}})()
+    first = agt.muestrear({}, state, escribir=False, gpu_calidad_tracker=tracker)[0]
+    assert 'cpu_processes' not in first
+    _fijar_temp(thermal, 0, 86)
+    second = agt.muestrear({}, state, escribir=False, gpu_calidad_tracker=tracker)[0]
+    assert second['cpu_processes'][0]['pid'] == 42
+    assert second['cpu_processes'][0]['cpu_pct'] == round(10000 / agt.os.sysconf('SC_CLK_TCK'), 2)
+    _fijar_temp(thermal, 0, 85)
+    assert 'cpu_processes' not in agt.muestrear({}, state, escribir=False, gpu_calidad_tracker=tracker)[0]
