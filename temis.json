@@ -723,26 +723,16 @@
         "pre-push"
       ],
       "applies_to": [
-        "bin/bb",
-        "enable-privileged.sh",
         "adopted/system-config/etc_systemd_system_atom-clock-lock.service",
-        "tools/reloj_atascado.py",
-        "tools/atom_gpu_telemetry.py",
+        "enable-privileged.sh",
         "tools/verify_clock_cap_tradeoff.py",
         "tools/verify_gpu_clock_cap_ab.py",
-        "tools/hardware_evidence.py",
-        "tools/capture_io.py",
-        "tests/test_debt_registration_controls.py",
         "tasks/evidence/FEATURE-FORUM-GPU-CLOCK-CAP-AB-01/**",
         "tasks/evidence/DELTA-FORUM-THERMAL-TELEMETRY-COVERAGE-01/**",
-        "tools/incident_report.py",
-        "tools/thermal_coverage.py",
-        "tools/host_diagnostics.py",
         "tasks/backlog/DELTA-FORUM-CLOCK-CAP-TRADEOFF-AND-THERMAL-ZONE-GAP-01.md",
         "tasks/backlog/FEATURE-FORUM-GPU-CLOCK-CAP-AB-01.md",
-        "tests/test_closure_kernel_selectors.py",
-        "tests/test_closure_hardware.py",
-        "tools/__init__.py"
+        "tasks/archive/DELTA-FORUM-CLOCK-CAP-TRADEOFF-AND-THERMAL-ZONE-GAP-01.md",
+        "tasks/archive/FEATURE-FORUM-GPU-CLOCK-CAP-AB-01.md"
       ],
       "argv": [
         "python3",

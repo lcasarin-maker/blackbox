@@ -82,6 +82,24 @@ class EntradaInvalida(ValueError):
     """El corpus contiene una muestra incompleta o imposible de interpretar."""
 
 
+def _registro_tras_escritura_cortada(linea: str):
+    """Recupera el registro completo que sigue a una escritura cortada.
+
+    Si el escritor muere a media línea y arranca de nuevo, el nuevo registro se
+    anexa sin salto de línea. Sólo se acepta un sufijo que empiece donde
+    empieza un registro (`{"ts":"`) y que sea JSON válido por sí solo; el
+    prefijo cortado se descarta. Cualquier otra corrupción sigue siendo error.
+    """
+    marca = '{"ts":"'
+    inicio = linea.find(marca, 1)
+    while inicio != -1:
+        try:
+            return strict_json_loads(linea[inicio:])
+        except ValueError:
+            inicio = linea.find(marca, inicio + 1)
+    return None
+
+
 def carga_control(directorio: Path) -> list[tuple[dt.datetime, float]]:
     """Lee muestras PSI sin convertir una ausencia en cero observado.
 
@@ -102,18 +120,20 @@ def carga_control(directorio: Path) -> list[tuple[dt.datetime, float]]:
             try:
                 d = strict_json_loads(linea)
             except ValueError as exc:
-                contenido = linea.rstrip("\r\n")
-                error = getattr(exc, "msg", "")
-                truncada = (
-                    indice == len(lineas) - 1
-                    and not linea.endswith(("\n", "\r"))
-                    and (error.startswith("Unterminated string starting at")
-                         or (bool(contenido) and contenido[-1] not in "}]"
-                             and getattr(exc, "pos", -1) >= len(contenido)))
-                )
-                if truncada:
-                    continue
-                raise EntradaInvalida(f"JSON inválido en {fichero}:{indice + 1}") from exc
+                d = _registro_tras_escritura_cortada(linea)
+                if d is None:
+                    contenido = linea.rstrip("\r\n")
+                    error = getattr(exc, "msg", "")
+                    truncada = (
+                        indice == len(lineas) - 1
+                        and not linea.endswith(("\n", "\r"))
+                        and (error.startswith("Unterminated string starting at")
+                             or (bool(contenido) and contenido[-1] not in "}]"
+                                 and getattr(exc, "pos", -1) >= len(contenido)))
+                    )
+                    if truncada:
+                        continue
+                    raise EntradaInvalida(f"JSON inválido en {fichero}:{indice + 1}") from exc
             if not isinstance(d, dict):
                 raise EntradaInvalida(f"fila JSON no es objeto en {fichero}:{indice + 1}")
             if "burst_inicio" in d or "burst_fin" in d:
