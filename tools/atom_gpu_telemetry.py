@@ -1374,7 +1374,10 @@ def _alarmas(zonas: list[dict], umbrales: dict, estado: dict, *,
 
 
 def _alarmas_sostenidas(zonas: list[dict], umbrales: dict, estado: dict) -> list[dict]:
-    """Eventos de calor sostenido y de alerta absoluta, por zona.
+    """Window-based thermal alarms and absolute-temperature alerts, per zone.
+
+    The window alarm is independent of the 88/80 C load state published by
+    `_estado_termico`; neither its window nor its threshold controls that state.
 
     `temp_sostenida`: la ventana de las ultimas `SOSTENIDA_MUESTRAS` lecturas esta llena y al menos
     `SOSTENIDA_FRACCION` de ellas cae en la banda caliente (umbral menos `SOSTENIDA_BANDA_C`); una sola vez por
@@ -1453,7 +1456,11 @@ def _estado_termico(estado: dict, zonas: list[dict]) -> dict:
     """Foto del estado termico actual: `normal`, `sostenida` o `sobre_100`, y desde cuando. La leen el vigilante
     de avisos (`tools/aviso_termico.py`) y cualquiera que necesite saberlo sin recorrer un jsonl de 150 MB.
     `actualizado` es el latido: quien lea un archivo con latido viejo debe tratar el estado como DESCONOCIDO,
-    no como `normal`."""
+    no como `normal`.
+
+    The load state enters above 88 C and exits below 80 C. The zone list
+    contains current readings above 88 C and may be empty during hysteresis.
+    The window-based `temp_sostenida` alarm is independent of this state."""
     st = estado.get("sostenida", {})
     sobre = sorted(n for n, s in st.items() if s["abs"])
     temps = {z["zona"]: z["temp_c"] for z in zonas if z.get("temp_c") is not None}
@@ -1469,7 +1476,6 @@ def _estado_termico(estado: dict, zonas: list[dict]) -> dict:
     actual = "sobre_100" if sobre else ("sostenida" if active else "normal")
     if estado.get("termico_estado") != actual:
         estado["termico_estado"], estado["termico_desde"] = actual, _ahora()
-    temps = {z["zona"]: z["temp_c"] for z in zonas if z.get("temp_c") is not None}
     pico = max(temps.items(), key=lambda kv: kv[1]) if temps else (None, None)
     return {"esquema": "bb-estado-termico/2", "estado": actual, "admite_carga": actual == "normal",
             "desde": estado["termico_desde"], "zona_mas_caliente": pico[0], "temp_c": pico[1], "zonas_en_sostenida": sost, "zonas_sobre_100": sobre,
