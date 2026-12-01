@@ -1,0 +1,14 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+__________________________ test_load_state_hysteresis __________________________
+tests/test_thermal_load_hysteresis.py:9: in test_load_state_hysteresis
+    assert read(90) == 'sostenida'
+E   AssertionError: assert 'normal' == 'sostenida'
+E     
+E     - sostenida
+E     + normal
+=========================== short test summary info ============================
+FAILED tests/test_thermal_load_hysteresis.py::test_load_state_hysteresis - As...
+1 failed in 0.06s
+
+rc=1

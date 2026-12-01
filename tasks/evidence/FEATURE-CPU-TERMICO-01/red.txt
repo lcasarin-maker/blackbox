@@ -1,0 +1,12 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_______________________ test_cpu_interval_and_pid_reuse ________________________
+tests/test_thermal_cpu_attribution.py:18: in test_cpu_interval_and_pid_reuse
+    first = telemetry.read_process_cpu(tmp_path)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'tools.atom_gpu_telemetry' has no attribute 'read_process_cpu'. Did you mean: 'leer_procesos_gpu'?
+=========================== short test summary info ============================
+FAILED tests/test_thermal_cpu_attribution.py::test_cpu_interval_and_pid_reuse
+1 failed in 0.13s
+
+rc=1
