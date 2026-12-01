@@ -160,10 +160,12 @@ def test_el_gate_sale_0_sobre_el_corpus_real(capsys):
 
 
 def test_control_negativo_el_gate_SI_sale_1_con_el_corte_bajado(capsys):
-    """La otra direccion, y es la que da valor al test de arriba. Con el corte
-    en 180 s entra la excursion sana mas larga del corpus y el veredicto se
-    tiene que volver rojo."""
-    rc, salida = _run_gate_real(capsys, "--corte", "180")
+    """The other direction, which gives the test above its value. With the cut
+    lowered to 100 s the longest healthy excursion of the retained corpus
+    (113 s, measured 2026-12-01) enters and the verdict must turn red. The
+    old 180 s cut no longer trips: no healthy excursion in the corpus since
+    2026-11-16 lasts that long."""
+    rc, salida = _run_gate_real(capsys, "--corte", "100")
     if rc == 2:
         pytest.skip(
             "COULD_NOT_RUN: corpus real ausente o inválido; "
@@ -370,3 +372,18 @@ def test_el_gate_imprime_el_falso_positivo_conocido_como_deuda(capsys):
     if rc == 2:
         pytest.skip("COULD_NOT_RUN: corpus real ausente; owner=Blackbox; trigger=restaurar el corpus registrado")
     assert "falso positivo CONOCIDO excluido (deuda abierta DEBT-COLAPSO-CONFINADO" in salida
+
+
+# ------------------------------------ a torn line in the middle of a file is an error
+
+
+def test_torn_line_in_the_middle_of_a_file_is_rejected(tmp_path):
+    """The loader is strict: a record cut mid-line followed by a complete
+    record on the same line must raise instead of silently dropping data."""
+    ok = '{"ts":"2026-11-28T22:55:00-0600","psi":{"mem_full":1.5}}'
+    nxt = '{"ts":"2026-11-28T23:09:00-0600","psi":{"mem_full":2.5}}'
+    (tmp_path / "d.jsonl").write_text(
+        ok + "\n" + '{"ts":"2026-11-28T22:56:00-0600","psi":{"mem_fu' + nxt + "\n",
+        encoding="utf-8")
+    with pytest.raises(cr.EntradaInvalida):
+        cr.carga_control(tmp_path)

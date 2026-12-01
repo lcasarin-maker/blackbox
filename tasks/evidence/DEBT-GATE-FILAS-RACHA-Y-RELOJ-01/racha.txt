@@ -1,0 +1,37 @@
+# racha-corpus-local, strict loader (tools/control_racha.py identical to 3a87378e), repaired corpus
+
+$ git diff --stat 3a87378e -- tools/control_racha.py
+(empty = loader unchanged)
+
+$ row argv (5 tests, bwrap isolation)
+.....                                                                    [100%]
+5 passed in 9.47s
+rc=0
+
+$ python3 -B -m tools.control_racha --muestras <corpus> (default cut 300)
+
+VEREDICTO: LIMPIO -- ninguna regla llega al corte. Margen del corte contra el peor caso sano: 2.65x
+rc=0
+
+$ ... --corte 100 (negative control)
+
+VEREDICTO: FALSO POSITIVO -- alguna regla reiniciaria la maquina fuera de todo incidente conocido.
+rc=1
+
+$ ... --corte 180 (old control, no longer trips)
+VEREDICTO: LIMPIO -- ninguna regla llega al corte. Margen del corte contra el peor caso sano: 1.59x
+rc=0
+
+$ strict loader on the ORIGINAL corpus (backup, torn line restored)
+COULD_NOT_RUN: JSON inválido en <scratch>/orig-corpus/2026-11-28.jsonl:1422
+rc=2
+
+$ torn-line unit test
+.                                                                        [100%]
+1 passed in 0.04s
+rc=0
+
+$ whole file
+.......................................                                  [100%]
+39 passed in 5.60s
+rc=0

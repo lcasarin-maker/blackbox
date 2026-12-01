@@ -1,0 +1,33 @@
+### tools/atom_gpu_telemetry.py
+temis_rc=1
+tools/atom_gpu_telemetry.py | not_applicable: ['clock-gpu-ab-required'] | row: {}
+### bin/bb
+temis_rc=1
+bin/bb | not_applicable: ['clock-gpu-ab-required'] | row: {}
+### tools/reloj_atascado.py
+temis_rc=1
+tools/reloj_atascado.py | not_applicable: ['clock-gpu-ab-required'] | row: {}
+### adopted/system-config/etc_systemd_system_atom-clock-lock.service
+temis_rc=2
+adopted/system-config/etc_systemd_system_atom-clock-lock.service | not_applicable: [] | row: {'clock-gpu-ab-required': ('could_not_run', 2)}
+### enable-privileged.sh
+temis_rc=2
+enable-privileged.sh | not_applicable: [] | row: {'clock-gpu-ab-required': ('could_not_run', 2)}
+### tools/verify_clock_cap_tradeoff.py
+temis_rc=2
+tools/verify_clock_cap_tradeoff.py | not_applicable: [] | row: {'clock-gpu-ab-required': ('could_not_run', 2)}
+### tools/verify_gpu_clock_cap_ab.py
+temis_rc=2
+tools/verify_gpu_clock_cap_ab.py | not_applicable: [] | row: {'clock-gpu-ab-required': ('could_not_run', 2)}
+### tasks/evidence/FEATURE-FORUM-GPU-CLOCK-CAP-AB-01/probe.txt
+temis_rc=2
+tasks/evidence/FEATURE-FORUM-GPU-CLOCK-CAP-AB-01/probe.txt | not_applicable: [] | row: {'clock-gpu-ab-required': ('could_not_run', 2)}
+### tasks/evidence/DELTA-FORUM-THERMAL-TELEMETRY-COVERAGE-01/probe.txt
+temis_rc=2
+tasks/evidence/DELTA-FORUM-THERMAL-TELEMETRY-COVERAGE-01/probe.txt | not_applicable: [] | row: {'clock-gpu-ab-required': ('could_not_run', 2)}
+### tasks/archive/FEATURE-FORUM-GPU-CLOCK-CAP-AB-01.md
+temis_rc=2
+tasks/archive/FEATURE-FORUM-GPU-CLOCK-CAP-AB-01.md | not_applicable: [] | row: {'clock-gpu-ab-required': ('could_not_run', 2)}
+### tasks/archive/DELTA-FORUM-CLOCK-CAP-TRADEOFF-AND-THERMAL-ZONE-GAP-01.md
+temis_rc=2
+tasks/archive/DELTA-FORUM-CLOCK-CAP-TRADEOFF-AND-THERMAL-ZONE-GAP-01.md | not_applicable: [] | row: {'clock-gpu-ab-required': ('could_not_run', 2)}

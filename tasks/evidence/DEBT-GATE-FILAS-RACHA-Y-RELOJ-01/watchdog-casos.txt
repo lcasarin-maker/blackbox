@@ -1,0 +1,34 @@
+## A. unit disabled (real host) + DECISIONS entry: direct run of the row argv
+disabled
+COULD_NOT_RUN (disabled by decision 2026-12-01, non-blocking): bb-usable.service is disabled on purpose (DECISIONS.md); no automatic reboot on a hang while it stays disabled
+rc=0
+
+## B. unit ENABLED (PATH shim reporting enabled; real unit untouched) -> falls through to the test and fails
+E     ...Full output truncated (16 lines hidden), use '-vv' to show
+=========================== short test summary info ============================
+FAILED tests/test_debt_registration_controls.py::test_debt_skip_test_demonio_al_dia_52
+1 failed in 1.14s
+rc=1
+
+## C. unit disabled but DECISIONS entry missing -> falls through and fails
+=========================== short test summary info ============================
+ERROR tests/test_debt_registration_controls.py - FileNotFoundError: [Errno 2]...
+4 warnings, 1 error in 0.31s
+rc=4
+
+## D. Temis snapshot, pre-push, change in tools/atom_gpu_telemetry.py (row applies); temis_rc=0
+watchdog-runtime-required pass exit 0 | stdout: COULD_NOT_RUN (disabled by decision 2026-12-01, non-blocking): bb-usable.service is disabled on purpose (DECISIONS.md); no automatic reboot on a hang while it stays disabled
+
+## E. does the installed Temis support `advisory` (Delfos PR #207, 2026-12-01)? NO
+$ temis --repo <tmp> verify --hook pre-push   (row with "advisory": true; both ~/data/delfos/bin/temis and the ~/.local/bin/temis dispatcher, version 1.1.0)
+{"could_not_run":1,"error":"unknown field `advisory`, expected one of `id`, `argv`, `policy`, `timeout_ms`, ... `memory_max` at line 1 column 104"}
+rc=2
+Using the field would break the whole contract. The wrapper stays; row state in the snapshot is case D above (pass, temis_rc=0).
+
+## F. new Temis (sha256 65ce8ccf19d7..., 1.1.0) with the advisory field: wrapper dropped, original command, "advisory": true
+Snapshot (clone with only this row, change in tools/atom_gpu_telemetry.py, verify --hook pre-push):
+  row watchdog-runtime-required: state=fail exit_code=1 advisory=true ("1 failed" on test_debt_skip_test_demonio_al_dia_52,
+  4 skips because bb-usable.service is inactive) -> counts fail=1, temis_rc=0 (global verdict unchanged)
+Control, same row without advisory: temis_rc=1 (blocks).
+Note: the real state is `fail`, not `could_not_run`: the row's own command exits 1 on the skips (could_not_run_exit_codes is [2]).
+Cases A-D above describe the earlier wrapper and are superseded.
