@@ -578,25 +578,16 @@ de la GPU y dejar el cambio sin publicar.
   dos fichas). La telemetría observacional (`bin/bb`, `atom_gpu_telemetry.py`,
   `reloj_atascado.py`, etc.) ya no exige la evidencia.
 
-## 2026-12-01 · `bb-usable.service` queda deshabilitada; `watchdog-runtime-required` lo reconoce
-
-DECISION-BB-USABLE-DISABLED: 2026-12-01
+## 2026-12-01 · `bb-usable.service` queda deshabilitada; `watchdog-runtime-required` es consultiva
 
 Decisión de Luis: `bb-usable.service` sigue deshabilitada. La fila
-`watchdog-runtime-required` de `temis.json` ya no bloquea el push mientras
-`systemctl is-enabled bb-usable.service` diga `disabled` y esta entrada
-exista: sale 0 e imprime una línea `COULD_NOT_RUN (disabled by decision
-2026-12-01, non-blocking)`. Si la unidad está habilitada, o falta esta
-entrada, ejecuta la prueba como antes y falla si el vigilante está roto.
-Se descartan volver a habilitarla ahora y quitar la fila. Riesgo aceptado:
-mientras esté deshabilitada no hay reinicio automático ante un cuelgue
-(el atasco del 2026-10-16 mostró que ese reinicio es lo que el watchdog hace).
-Para volver a exigir el vigilante: habilitar la unidad (o borrar esta entrada).
+`watchdog-runtime-required` de `temis.json` conserva su comando original y
+lleva `advisory: true` (Temis con `advisory`, Delfos PR #207, instalado el
+2026-12-01): registra su estado real (hoy `fail`, porque las pruebas del
+vigilante se omiten con la unidad apagada) sin cambiar el veredicto global,
+así que no bloquea el push. Se descartan volver a habilitarla ahora y quitar
+la fila. Riesgo aceptado: mientras esté deshabilitada no hay reinicio
+automático ante un cuelgue.
 
-Nota (2026-12-01): el Temis instalado (`~/data/delfos/bin/temis` 1.1.0, binario
-del 2026-11-30) no conoce `advisory` (Delfos PR #207, 2026-12-01): rechaza el
-contrato entero con `unknown field advisory` (rc 2 en todas las filas). Se
-conserva el envoltorio de `watchdog-runtime-required`. Cuando se instale un
-Temis con `advisory`: quitar el envoltorio, dejar el comando original y poner
-`advisory: true` mientras la unidad siga deshabilitada; quitar `advisory` al
-rehabilitar `bb-usable.service`.
+**Al rehabilitar `bb-usable.service` hay que quitar `advisory` de la fila**:
+si no, un vigilante roto dejaría de bloquear el push.

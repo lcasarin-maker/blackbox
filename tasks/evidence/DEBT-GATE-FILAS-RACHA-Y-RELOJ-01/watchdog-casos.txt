@@ -24,3 +24,11 @@ $ temis --repo <tmp> verify --hook pre-push   (row with "advisory": true; both ~
 {"could_not_run":1,"error":"unknown field `advisory`, expected one of `id`, `argv`, `policy`, `timeout_ms`, ... `memory_max` at line 1 column 104"}
 rc=2
 Using the field would break the whole contract. The wrapper stays; row state in the snapshot is case D above (pass, temis_rc=0).
+
+## F. new Temis (sha256 65ce8ccf19d7..., 1.1.0) with the advisory field: wrapper dropped, original command, "advisory": true
+Snapshot (clone with only this row, change in tools/atom_gpu_telemetry.py, verify --hook pre-push):
+  row watchdog-runtime-required: state=fail exit_code=1 advisory=true ("1 failed" on test_debt_skip_test_demonio_al_dia_52,
+  4 skips because bb-usable.service is inactive) -> counts fail=1, temis_rc=0 (global verdict unchanged)
+Control, same row without advisory: temis_rc=1 (blocks).
+Note: the real state is `fail`, not `could_not_run`: the row's own command exits 1 on the skips (could_not_run_exit_codes is [2]).
+Cases A-D above describe the earlier wrapper and are superseded.
