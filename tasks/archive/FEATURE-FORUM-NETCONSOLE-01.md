@@ -77,4 +77,4 @@ Disparador: Luis carga el modulo (escritura de root) con un receptor de la LAN q
 
 Bloqueador: `tools.verify_netconsole` exige `tasks/evidence/FEATURE-FORUM-NETCONSOLE-01/commands.json` con ensayo interactivo `modprobe netconsole` / `modprobe -r netconsole`.
 
-La recepción UDP 6666 en la Dell (`bb_receptor_netconsole` en `C:\Users\declutter-ssh\bb\netconsole-atom.log`) y el servicio `bb-netconsole-arranque.service` ya están desplegados; la verificación pendiente en el próximo reinicio está registrada en `tasks/backlog/DEBT-NETCONSOLE-ARRANQUE-SIN-PRUEBA-DE-ARRANQUE-01.md`.
+La recepción UDP 6666 en la Dell (`bb_receptor_netconsole` en `C:\Users\[REDACTED]-ssh\bb\netconsole-atom.log`) y el servicio `bb-netconsole-arranque.service` ya están desplegados; la verificación pendiente en el próximo reinicio está registrada en `tasks/backlog/DEBT-NETCONSOLE-ARRANQUE-SIN-PRUEBA-DE-ARRANQUE-01.md`.

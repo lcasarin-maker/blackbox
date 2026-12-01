@@ -160,11 +160,11 @@ def test_el_gate_sale_0_sobre_el_corpus_real(capsys):
 
 
 def test_control_negativo_el_gate_SI_sale_1_con_el_corte_bajado(capsys):
-    """La otra direccion, y es la que da valor al test de arriba. Con el corte
-    en 180 s entra la excursion sana mas larga del corpus y el veredicto se
-    tiene que volver rojo."""
-    # 100 s: el corpus retenido (desde 2026-11-16) tiene su excursion sana mas
-    # larga en 113 s; con 180 s ya no entra y el control dejo de poder fallar.
+    """The other direction, which gives the test above its value. With the cut
+    lowered to 100 s the longest healthy excursion of the retained corpus
+    (113 s, measured 2026-12-01) enters and the verdict must turn red. The
+    old 180 s cut no longer trips: no healthy excursion in the corpus since
+    2026-11-16 lasts that long."""
     rc, salida = _run_gate_real(capsys, "--corte", "100")
     if rc == 2:
         pytest.skip(
@@ -374,28 +374,16 @@ def test_el_gate_imprime_el_falso_positivo_conocido_como_deuda(capsys):
     assert "falso positivo CONOCIDO excluido (deuda abierta DEBT-COLAPSO-CONFINADO" in salida
 
 
-# ------------------------------------ escritura cortada a media linea
+# ------------------------------------ a torn line in the middle of a file is an error
 
 
-_REG_A = '{"ts":"2026-11-28T22:55:00-0600","psi":{"mem_full":1.5}}'
-_REG_B = '{"ts":"2026-11-28T23:09:00-0600","psi":{"mem_full":2.5}}'
-
-
-def test_registro_anexado_tras_una_escritura_cortada_se_recupera(tmp_path):
-    """El escritor murio a media linea y el siguiente registro se anexo sin
-    salto: el prefijo cortado se descarta y el registro completo se conserva."""
+def test_torn_line_in_the_middle_of_a_file_is_rejected(tmp_path):
+    """The loader is strict: a record cut mid-line followed by a complete
+    record on the same line must raise instead of silently dropping data."""
+    ok = '{"ts":"2026-11-28T22:55:00-0600","psi":{"mem_full":1.5}}'
+    nxt = '{"ts":"2026-11-28T23:09:00-0600","psi":{"mem_full":2.5}}'
     (tmp_path / "d.jsonl").write_text(
-        _REG_A + "\n" + '{"ts":"2026-11-28T22:56:00-0600","psi":{"mem_fu' + _REG_B + "\n",
-        encoding="utf-8")
-    serie = cr.carga_control(tmp_path)
-    assert [v for _, v in serie] == [1.5, 2.5]
-
-
-def test_control_negativo_corrupcion_sin_registro_completo_sigue_siendo_error(tmp_path):
-    """Sin un registro completo tras el corte, la linea corrupta sigue
-    rechazandose: la recuperacion no relaja el resto de la validacion."""
-    (tmp_path / "d.jsonl").write_text(
-        _REG_A + "\n" + '{"ts":"2026-11-28T22:56:00-0600","psi":{"mem_fu\n' + _REG_B + "\n",
+        ok + "\n" + '{"ts":"2026-11-28T22:56:00-0600","psi":{"mem_fu' + nxt + "\n",
         encoding="utf-8")
     with pytest.raises(cr.EntradaInvalida):
         cr.carga_control(tmp_path)

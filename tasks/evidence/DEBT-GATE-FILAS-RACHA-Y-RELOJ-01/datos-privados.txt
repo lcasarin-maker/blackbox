@@ -1,0 +1,5 @@
+datos-privados-publicacion (argv: tests/test_sin_datos_privados.py, reads blobs of HEAD)
+before (master 3a87378e, see otras-filas.md): rc=1, "1 failed, 5 passed";
+  'tasks/archive/FEATURE-FORUM-NETCONSOLE-01.md: archivo nuevo con 1 dato(s) privado(s)'
+change: line 80, characters 72-81 (the 9-character match) replaced by [REDACTED]; value not copied anywhere.
+after (this commit): rc=0, "6 passed in 3.35s"
