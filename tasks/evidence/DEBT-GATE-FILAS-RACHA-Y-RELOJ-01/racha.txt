@@ -1,0 +1,21 @@
+$ BLACKBOX_RACHA_SAMPLES=~/.local/share/blackbox/samples <argv of racha-corpus-local> (bwrap isolation)
+.....                                                                    [100%]
+5 passed in 9.60s
+rc=0
+
+--- mutant: recovery disabled (stash-free copy) ---
+
+! _pytest.outcomes.Exit: COULD_NOT_RUN: corpus real ausente o inválido en el aislamiento de racha !
+no tests ran in 1.42s
+
+--- cut 180 (old control) on current corpus ---
+VEREDICTO: LIMPIO -- ninguna regla llega al corte. Margen del corte contra el peor caso sano: 1.59x
+--- cut 100 (new control) ---
+VEREDICTO: FALSO POSITIVO -- alguna regla reiniciaria la maquina fuera de todo incidente conocido.
+rc=0
+
+--- temis verify --hook pre-push (snapshot, clone con .git/temis.env) ---
+racha-corpus-local: pass rc=0 (5 passed)
+clock-gpu-ab-required, cambio solo en tools/atom_gpu_telemetry.py: not_applicable
+clock-gpu-ab-required, cambio en adopted/system-config/etc_systemd_system_atom-clock-lock.service: could_not_run rc=2 (falta la evidencia A/B) -> sigue bloqueando
+(la corrida sin temis.env dio could_not_run por variable ausente: es del clon de prueba, no del repo)

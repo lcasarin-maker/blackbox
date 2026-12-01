@@ -554,3 +554,24 @@ reloj de la GPU. La autorización se consume al intentar ese push. Los
 pushes posteriores siguen el gate normal. El ensayo A/B con restauración
 sigue siendo obligatorio para cerrar la ficha del reloj. Se descartan el
 reinicio de la ATOM, una exención permanente y cerrar fichas sin mediciones.
+
+## 2026-12-01 · Dos filas de pre-push dejan de bloquear todo push
+
+Voto de Luis. Se descartan correr ahora el experimento A/B del tope de reloj
+de la GPU y dejar el cambio sin publicar.
+
+- `racha-corpus-local`: el corpus ya llegaba al aislamiento (la fila declara
+  `BLACKBOX_RACHA_SAMPLES` en `inherit_env` y `.git/temis.env` lo fija). La
+  salida 2 venia de otra causa: `2026-11-28.jsonl:1422` tiene un registro
+  cortado a media línea (el escritor murió) con el siguiente anexado sin
+  salto, y el cargador sólo toleraba una línea truncada al final del archivo.
+  El cargador recupera ahora el registro completo que sigue a un corte (debe
+  empezar en `{"ts":"` y ser JSON válido por sí solo); el resto de la
+  corrupción sigue siendo error. El control negativo usaba `--corte 180`, pero
+  la excursión sana más larga del corpus retenido es de 113 s; ahora usa 100.
+  La fila conserva su alcance (todo push).
+- `clock-gpu-ab-required`: `applies_to` pasa de 19 rutas a las que cambian la
+  política del tope de reloj (unidad `atom-clock-lock`, `enable-privileged.sh`,
+  los dos verificadores, la evidencia del A/B y de la telemetría térmica, y las
+  dos fichas). La telemetría observacional (`bin/bb`, `atom_gpu_telemetry.py`,
+  `reloj_atascado.py`, etc.) ya no exige la evidencia.
