@@ -577,3 +577,18 @@ de la GPU y dejar el cambio sin publicar.
   los dos verificadores, la evidencia del A/B y de la telemetría térmica, y las
   dos fichas). La telemetría observacional (`bin/bb`, `atom_gpu_telemetry.py`,
   `reloj_atascado.py`, etc.) ya no exige la evidencia.
+
+## 2026-12-01 · `bb-usable.service` queda deshabilitada; `watchdog-runtime-required` lo reconoce
+
+DECISION-BB-USABLE-DISABLED: 2026-12-01
+
+Decisión de Luis: `bb-usable.service` sigue deshabilitada. La fila
+`watchdog-runtime-required` de `temis.json` ya no bloquea el push mientras
+`systemctl is-enabled bb-usable.service` diga `disabled` y esta entrada
+exista: sale 0 e imprime una línea `COULD_NOT_RUN (disabled by decision
+2026-12-01, non-blocking)`. Si la unidad está habilitada, o falta esta
+entrada, ejecuta la prueba como antes y falla si el vigilante está roto.
+Se descartan volver a habilitarla ahora y quitar la fila. Riesgo aceptado:
+mientras esté deshabilitada no hay reinicio automático ante un cuelgue
+(el atasco del 2026-10-16 mostró que ese reinicio es lo que el watchdog hace).
+Para volver a exigir el vigilante: habilitar la unidad (o borrar esta entrada).
