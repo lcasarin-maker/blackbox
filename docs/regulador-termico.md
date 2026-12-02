@@ -54,8 +54,9 @@ Primero detén la regulación y restaura la cuota completa. Espera a que termine
 ```sh
 systemctl --user disable --now bb-regulador-termico.service
 systemctl --user set-property --runtime app-bb-trabajo.slice CPUQuota=400%
-systemctl --user list-units 'app-bb-trabajo-*'
-# Cuando ya no queden scopes de trabajo:
+systemctl --user list-units --type=scope --all
+systemd-cgls app.slice
+# Confirma que no haya scopes activos en app-bb-trabajo.slice antes de detenerlo:
 systemctl --user stop app-bb-trabajo.slice
 rm ~/.config/systemd/user/bb-regulador-termico.service
 rm ~/.config/systemd/user/app-bb-trabajo.slice
@@ -64,4 +65,4 @@ systemctl --user reset-failed
 systemctl --user is-enabled bb-regulador-termico.service
 ```
 
-La última consulta debe responder `disabled` (código de salida 1); `systemctl --user is-active app-bb-trabajo.slice` debe responder `inactive` (código 3). Los trabajos vuelven al comportamiento del slice padre `app.slice` una vez completados.
+No detengas el slice mientras `list-units` o `systemd-cgls` muestren scopes activos dentro de `app-bb-trabajo.slice`; espera a que todos terminen para evitar interrumpir trabajos. Después de borrar el archivo de la unidad, `systemctl --user is-enabled bb-regulador-termico.service` responde `not-found` (código de salida 4), y `systemctl --user is-active app-bb-trabajo.slice` responde `inactive` (código 3). Los trabajos vuelven al comportamiento del slice padre `app.slice` al terminar.

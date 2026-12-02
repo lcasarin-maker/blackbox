@@ -277,6 +277,38 @@ def test_nearly_stale_thermal_state_restores_after_two_minutes_total(tmp_path):
     assert calls[-1][-1] == "CPUQuota=400%"
 
 
+def test_telemetry_missing_timer_resets_when_state_returns(tmp_path):
+    governor, _, thermal_state, telemetry, calls, now = _scenario(tmp_path)
+    governor.tick()
+    thermal_state.unlink()
+    governor.tick()
+    first_loss = governor.telemetry_missing_since
+    assert first_loss == now[0]
+
+    now[0] += 60
+    _write_thermal_state(thermal_state, now[0], 90.0, "sostenida")
+    _write_cpu_sample(telemetry, [(13, 90.0)], now[0])
+    governor.tick()
+    assert governor.telemetry_missing_since is None
+    assert governor.current_quota == 100
+
+    now[0] += 5
+    thermal_state.unlink()
+    _write_cpu_sample(telemetry, [(13, 90.0)], now[0])
+    governor.tick()
+    second_loss = governor.telemetry_missing_since
+    assert second_loss == now[0]
+
+    now[0] += 60
+    _write_cpu_sample(telemetry, [(13, 90.0)], now[0])
+    result = governor.tick()
+
+    assert governor.current_quota == 100
+    assert governor.telemetry_missing_since == second_loss
+    assert result["cpu_quota_percent"] == 100
+    assert calls[-1][-1] == "CPUQuota=100%"
+
+
 def test_shutdown_restores_full_quota(tmp_path):
     governor, _, _, _, calls, _ = _scenario(tmp_path)
     governor.tick()

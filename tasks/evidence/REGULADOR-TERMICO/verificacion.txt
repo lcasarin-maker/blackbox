@@ -1,6 +1,6 @@
 $ PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_regulador_termico.py -q
-......................                                                   [100%]
-22 passed in 0.13s
+.......................                                                  [100%]
+23 passed in 0.14s
 rc=0
 
 $ PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_heavy_job.py -q
@@ -56,3 +56,12 @@ atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/heavy_job.py sha2
 
 $ python3 ../../delfos/batfish/tools/atenea_control_negativo.py "$PWD" --guarda 'tools/heavy_job.py:"MemoryMax=16G"' --reemplazo '"MemoryMax=8G"' --prueba 'PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_heavy_job.py -k workload_is_started_inside_thermal_slice -q' --log ~/scratch/blackbox/regulador-termico/mutant-scope-memorymax.log
 atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/heavy_job.py sha256_mutado=aa743ad14836ad43d7af5948342ce06cada32e90b5f17cae4e2b9e54d8b1436c log=~/scratch/blackbox/regulador-termico/mutant-scope-memorymax.log
+
+$ python3 ../../delfos/batfish/tools/atenea_control_negativo.py "$PWD" --guarda 'tools/regulador_termico.py:self.telemetry_missing_since = None' --reemplazo 'pass' --prueba 'PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_regulador_termico.py -k telemetry_missing_timer_resets_when_state_returns -q' --log ~/scratch/blackbox/regulador-termico/mutant-telemetry-timer-reset.log
+atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/regulador_termico.py sha256_mutado=87a8867a18c96ff2fd3ef24593743e42fc1ce4074bd3fec23acdc821bf888409 log=~/scratch/blackbox/regulador-termico/mutant-telemetry-timer-reset.log
+
+$ systemctl --user is-enabled bb-regulador-termico.service
+not-found (rc=4)
+
+$ systemctl --user is-active app-bb-trabajo.slice
+inactive (rc=3)
