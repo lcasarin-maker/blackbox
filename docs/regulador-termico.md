@@ -1,14 +1,14 @@
 # Regulador térmico de trabajos
 
-El regulador lee el estado `bb-estado-termico/2` y la atribución top-10 de CPU de `atom-gpu-telemetry`; no lee sysfs. Conserva la lista de raíces permitidas (`orca-agents`, PTY de agente y `tools/heavy_job.py`) y solo actúa cuando identifica una carga de trabajo permitida. El actuador es `systemctl --user set-property --runtime bb-trabajo.slice CPUQuota=...`; nunca detiene ni termina procesos.
+El regulador lee `bb-estado-termico/2` y la atribución top-10 de CPU de `atom-gpu-telemetry`; no consulta sysfs. Para decidir se basa en el estado `sostenida`/`sobre_100` del productor y exige `zonas_en_sostenida`. Baja `CPUQuota` de `app-bb-trabajo.slice` por pasos de 400 %, 200 % y 100 %, con 30 segundos entre cambios; vuelve a subir al estado `normal` por debajo de 80 °C. La atribución CPU y la allow-list se muestran como diagnóstico, pero no bloquean la reducción cuando la temperatura está sostenida.
 
-La cuota normal es 400 %. Con calor sostenido y zonas por encima de 88 °C, reduce un paso cada 30 segundos: 400 %, 200 %, 100 %. Mantiene la cuota durante la banda de histéresis. Cuando el estado térmico compartido vuelve a `normal` (por debajo de 80 °C), recupera un paso cada 30 segundos. Si falta el estado o su latido vence durante más de dos minutos, restaura 400 % y no vuelve a ajustar hasta recibir telemetría fresca. `SIGTERM`, `SIGINT`, el arranque y `ExecStopPost` también restauran 400 %.
+`app-bb-trabajo.slice` queda dentro de `app.slice`; systemd crea `app-bb.slice` como segmento intermedio de la jerarquía. Así conserva los límites del slice padre y el ámbito del portero. `heavy_job.py` coloca cada carga en un scope de ese slice con `CPUQuota=400%` y `MemoryMax=16G`; el regulador cambia el tope agregado del slice. Los descendientes siguen dentro del mismo cgroup aunque llamen `setsid()` o `setpgid()`, así que el límite también cubre herramientas que crean grupos de procesos propios. Ningún proceso se pausa ni termina. Si el estado térmico falta, está vencido o no se puede interpretar durante más de dos minutos, el regulador restaura 400 % y espera telemetría utilizable. `SIGTERM`, `SIGINT`, el arranque y `ExecStopPost` también restauran 400 %.
 
 ## Qué cargas entran en el slice
 
-`tools/heavy_job.py` puede colocar sus comandos en `bb-trabajo.slice` con `systemd-run --user --scope --slice=bb-trabajo.slice`. El cambio correspondiente para Delfos está preparado como parche separado; no forma parte de este repositorio ni se aplicó a Delfos.
+El parche separado de Delfos cambia `tools/heavy_job.py` para ejecutar cada comando con `systemd-run --user --scope --slice=app-bb-trabajo.slice -p CPUQuota=400% -p MemoryMax=16G -- ...`. No usa `--wait` ni `--collect`, que son incompatibles con `--scope`. El parche está en `~/scratch/delfos/thermal-quota/heavy-job-slice.patch`; no se ha aplicado ni commiteado en Delfos.
 
-Las sesiones de Orca las crea el proceso `orca-agents`. En la instalación consultada no encontré una opción por sesión para asignar su scope a un slice. Una sesión lanzada directamente por un comando controlado por el usuario puede entrar con `systemd-run --user --scope --slice=bb-trabajo.slice -- <comando-de-agente>`, pero eso no mueve sesiones existentes ni cambia el launcher de Orca. Mientras Orca no exponga esa configuración, el límite cubre `heavy_job.py` y las cargas que este lance; el regulador conserva la allow-list para identificar solo ese trabajo.
+Orca crea sesiones mediante `orca-agents`; no encontré una opción soportada por sesión para asignarlas a otro slice. Un comando de agente lanzado manualmente puede usar `systemd-run --user --scope --slice=app-bb-trabajo.slice -p CPUQuota=400% -p MemoryMax=16G -- <comando>`. Esto no mueve sesiones existentes ni cambia el launcher de Orca; hasta que Orca exponga esa opción, el slice cubre los trabajos que pasan por `heavy_job.py` y los comandos que se lancen explícitamente en él.
 
 ## Instalación
 
@@ -17,19 +17,51 @@ Luis puede instalar y activar ambas unidades así:
 ```sh
 cd ~/projects/blackbox
 mkdir -p ~/.config/systemd/user
-cp adopted/systemd-user/bb-trabajo.slice ~/.config/systemd/user/
+cp adopted/systemd-user/app-bb-trabajo.slice ~/.config/systemd/user/
 cp adopted/systemd-user/bb-regulador-termico.service ~/.config/systemd/user/
 systemctl --user daemon-reload
-systemctl --user enable --now bb-trabajo.slice bb-regulador-termico.service
-systemctl --user status bb-trabajo.slice bb-regulador-termico.service
-systemctl --user show bb-trabajo.slice -p CPUQuotaPerSecUSec
+systemctl --user enable --now app-bb-trabajo.slice bb-regulador-termico.service
+systemctl --user status app-bb-trabajo.slice bb-regulador-termico.service
+systemctl --user show app-bb-trabajo.slice -p CPUQuotaPerSecUSec
 ```
 
-Se espera que `bb-trabajo.slice` muestre estado `active` con cuota equivalente a 400 % (`CPUQuotaPerSecUSec=4s`) y que `bb-regulador-termico.service` muestre `Active: active (running)`. En calor sostenido, la propiedad cambia a 200 % (`2s`) y después a 100 % (`1s`). La unidad del regulador no se instala ni activa automáticamente.
+Se espera que el slice muestre `Active: active` y `CPUQuotaPerSecUSec=4s`; el servicio debe mostrar `Active: active (running)`. En calor sostenido la cuota agregada pasa a 200 % (`2s`) y luego a 100 % (`1s`).
 
-Para inspeccionar el estado y la cuota que ajustaría sin invocar `systemctl`:
+## Inspección sin cambios
+
+`--dry-run` no invoca `systemctl` ni escribe el registro. La salida contiene el estado térmico, las raíces atribuidas y la cuota que se aplicaría; por ejemplo:
+
+```json
+{"candidates": [], "mode": "dry-run", "reason": "thermal_step_down", "slice": "app-bb-trabajo.slice", "temp_c": 90.0, "thermal_state": "sostenida", "would_set_cpu_quota_percent": 200}
+```
+
+La recuperación también admite simulación segura:
 
 ```sh
-cd ~/projects/blackbox
-python3 tools/regulador_termico.py --dry-run
+python3 tools/regulador_termico.py --dry-run --recover
 ```
+
+Salida esperada:
+
+```json
+{"mode": "dry-run", "reason": "recovery", "slice": "app-bb-trabajo.slice", "would_set_cpu_quota_percent": 400}
+```
+
+## Reversión
+
+Primero detén la regulación y restaura la cuota completa. Espera a que terminen los scopes de trabajo antes de detener el slice:
+
+```sh
+systemctl --user disable --now bb-regulador-termico.service
+systemctl --user set-property --runtime app-bb-trabajo.slice CPUQuota=400%
+systemctl --user list-units 'app-bb-trabajo-*'
+# Cuando ya no queden scopes de trabajo:
+systemctl --user stop app-bb-trabajo.slice
+rm ~/.config/systemd/user/bb-regulador-termico.service
+rm ~/.config/systemd/user/app-bb-trabajo.slice
+systemctl --user daemon-reload
+systemctl --user reset-failed
+systemctl --user is-enabled bb-regulador-termico.service
+```
+
+La última consulta debe responder `disabled` (código de salida 1); `systemctl --user is-active app-bb-trabajo.slice` debe responder `inactive` (código 3). Los trabajos vuelven al comportamiento del slice padre `app.slice` una vez completados.

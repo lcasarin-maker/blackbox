@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regula árboles de agentes según la telemetría térmica de Blackbox."""
+"""Adjust worker CPU quota from Blackbox thermal telemetry."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ LATIDO_CPU_S = 30.0
 QUOTA_STEP_INTERVAL_SECONDS = 30.0
 MISSING_TELEMETRY_LIMIT_SECONDS = 2 * 60
 ANCHO_COLA_BYTES = 256 * 1024
-CPU_SLICE = "bb-trabajo.slice"
+CPU_SLICE = "app-bb-trabajo.slice"
 CPU_QUOTA_STEPS = (400, 200, 100)
 FULL_CPU_QUOTA = CPU_QUOTA_STEPS[0]
 
@@ -491,7 +491,7 @@ class ReguladorTermico:
             thermal["estado"] in {"sostenida", "sobre_100"}
             and bool(thermal["zonas_en_sostenida"])
         )
-        if hot and candidates and self.current_quota > CPU_QUOTA_STEPS[-1]:
+        if hot and self.current_quota > CPU_QUOTA_STEPS[-1]:
             index = CPU_QUOTA_STEPS.index(self.current_quota)
             return CPU_QUOTA_STEPS[index + 1], "thermal_step_down"
         if thermal["estado"] == "normal" and self.current_quota < FULL_CPU_QUOTA:
@@ -509,10 +509,6 @@ class ReguladorTermico:
         if thermal is None and missing_since is None:
             last_update = _ultima_actualizacion_termica(self.thermal_state_path)
             missing_since = last_update if last_update is not None and last_update <= now else now
-        elif thermal is None:
-            last_update = _ultima_actualizacion_termica(self.thermal_state_path)
-            if last_update is not None and last_update <= now:
-                missing_since = last_update
         target, reason = self._next_quota(thermal, candidates, missing_since, now)
         if dry_run:
             return {
@@ -526,7 +522,7 @@ class ReguladorTermico:
             }
         if thermal is None:
             if self.telemetry_missing_since is None:
-                self.telemetry_missing_since = now
+                self.telemetry_missing_since = missing_since
             if target == FULL_CPU_QUOTA:
                 self._set_quota(target, reason, None, candidates)
             return {
@@ -556,11 +552,19 @@ def main() -> int:
     parser.add_argument("--recover", action="store_true", help="restore the full worker slice quota")
     args = parser.parse_args()
     governor = ReguladorTermico()
-    if args.recover:
-        return 0 if governor.restore_full("recovery") else 1
     if args.dry_run:
+        if args.recover:
+            print(json.dumps({
+                "mode": "dry-run",
+                "slice": CPU_SLICE,
+                "would_set_cpu_quota_percent": FULL_CPU_QUOTA,
+                "reason": "recovery",
+            }, sort_keys=True))
+            return 0
         print(json.dumps(governor.tick(dry_run=True), ensure_ascii=False, sort_keys=True))
         return 0
+    if args.recover:
+        return 0 if governor.restore_full("recovery") else 1
 
     stopping = False
 

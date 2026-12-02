@@ -113,7 +113,7 @@ def test_throttles_only_the_slice_for_an_allowed_agent_workload(tmp_path):
     assert result["cpu_quota_percent"] == 200
     assert calls == [(
         "systemctl", "--user", "set-property", "--runtime",
-        "bb-trabajo.slice", "CPUQuota=200%",
+        "app-bb-trabajo.slice", "CPUQuota=200%",
     )]
 
 
@@ -157,6 +157,46 @@ def test_steps_down_and_up_with_blackbox_hysteresis(tmp_path):
     ]
 
 
+def test_hot_thermal_state_steps_down_without_cpu_attribution(tmp_path):
+    governor, _, _, telemetry, calls, _ = _scenario(tmp_path)
+    telemetry.unlink()
+
+    result = governor.tick()
+
+    assert result["cpu_quota_percent"] == 200
+    assert calls[-1][-1] == "CPUQuota=200%"
+
+
+def test_hot_thermal_state_requires_sustained_zones(tmp_path):
+    governor, _, thermal_state, _, calls, now = _scenario(tmp_path)
+    _write_thermal_state(thermal_state, now[0], 90.0, "sostenida")
+    payload = json.loads(thermal_state.read_text(encoding="utf-8"))
+    payload["zonas_en_sostenida"] = []
+    thermal_state.write_text(json.dumps(payload), encoding="utf-8")
+
+    result = governor.tick()
+
+    assert result["cpu_quota_percent"] == 400
+    assert calls == []
+
+
+def test_quota_does_not_step_below_minimum(tmp_path):
+    governor, _, thermal_state, telemetry, calls, now = _scenario(tmp_path)
+    governor.tick()
+    now[0] += 30
+    _write_thermal_state(thermal_state, now[0], 90.0, "sostenida")
+    _write_cpu_sample(telemetry, [(13, 90.0)], now[0])
+    governor.tick()
+    now[0] += 30
+    _write_thermal_state(thermal_state, now[0], 90.0, "sostenida")
+    _write_cpu_sample(telemetry, [(13, 90.0)], now[0])
+
+    result = governor.tick()
+
+    assert result["cpu_quota_percent"] == 100
+    assert [command[-1] for command in calls] == ["CPUQuota=200%", "CPUQuota=100%"]
+
+
 @pytest.mark.parametrize("loss", ["missing", "stale"])
 def test_restores_full_quota_after_two_minutes_without_thermal_telemetry(tmp_path, loss):
     governor, _, thermal_state, telemetry, calls, now = _scenario(tmp_path)
@@ -191,6 +231,52 @@ def test_restores_full_quota_after_two_minutes_without_thermal_telemetry(tmp_pat
     assert len(calls) == 2
 
 
+def test_fresh_but_unusable_thermal_state_restores_full_quota(tmp_path):
+    governor, _, thermal_state, telemetry, calls, now = _scenario(tmp_path)
+    governor.tick()
+    now[0] += 30
+    _write_thermal_state(thermal_state, now[0], 90.0, "sostenida")
+    _write_cpu_sample(telemetry, [(13, 90.0)], now[0])
+    governor.tick()
+    assert governor.current_quota == 100
+
+    for elapsed in range(0, 130, 5):
+        now[0] += 5
+        updated = datetime.fromtimestamp(now[0], timezone.utc).isoformat()
+        thermal_state.write_text(json.dumps({
+            "esquema": "bb-estado-termico/2",
+            "estado": "desconocido",
+            "temp_c": None,
+            "actualizado": updated,
+            "zonas_en_sostenida": [],
+        }), encoding="utf-8")
+        _write_cpu_sample(telemetry, [(13, 90.0)], now[0])
+        result = governor.tick()
+        if elapsed < 120:
+            assert governor.current_quota == 100
+
+    assert governor.current_quota == 400
+    assert result["thermal_state"] == "unavailable"
+    assert calls[-1][-1] == "CPUQuota=400%"
+
+
+def test_nearly_stale_thermal_state_restores_after_two_minutes_total(tmp_path):
+    governor, _, thermal_state, telemetry, calls, now = _scenario(tmp_path)
+    governor.tick()
+    now[0] += 119
+    _write_thermal_state(thermal_state, now[0] - 119, 90.0, "sostenida")
+    _write_cpu_sample(telemetry, [(13, 90.0)], now[0])
+    governor.tick()
+    assert governor.current_quota == 200
+
+    now[0] += 2
+    _write_cpu_sample(telemetry, [(13, 90.0)], now[0])
+    result = governor.tick()
+
+    assert result["cpu_quota_percent"] == 400
+    assert calls[-1][-1] == "CPUQuota=400%"
+
+
 def test_shutdown_restores_full_quota(tmp_path):
     governor, _, _, _, calls, _ = _scenario(tmp_path)
     governor.tick()
@@ -201,7 +287,8 @@ def test_shutdown_restores_full_quota(tmp_path):
     assert [command[-1] for command in calls] == ["CPUQuota=200%", "CPUQuota=400%"]
 
 
-def test_sigterm_path_restores_full_quota(tmp_path, monkeypatch):
+@pytest.mark.parametrize("signum", [governor_module.signal.SIGTERM, governor_module.signal.SIGINT])
+def test_termination_signal_path_restores_full_quota(tmp_path, monkeypatch, signum):
     governor, _, _, _, calls, _ = _scenario(tmp_path)
     handlers = {}
 
@@ -214,12 +301,72 @@ def test_sigterm_path_restores_full_quota(tmp_path, monkeypatch):
     monkeypatch.setattr(
         governor_module.time,
         "sleep",
-        lambda _seconds: handlers[governor_module.signal.SIGTERM](governor_module.signal.SIGTERM, None),
+        lambda _seconds: handlers[signum](signum, None),
     )
     monkeypatch.setattr(governor_module.sys, "argv", ["tools/regulador_termico.py"])
 
     assert governor_module.main() == 0
     assert [command[-1] for command in calls] == ["CPUQuota=400%", "CPUQuota=400%"]
+
+
+def test_exception_path_restores_full_quota(tmp_path, monkeypatch):
+    governor, _, _, _, calls, _ = _scenario(tmp_path)
+
+    def fail_tick():
+        governor._set_quota(100, "test", 90.0, [])
+        raise RuntimeError("simulated tick failure")
+
+    monkeypatch.setattr(governor_module, "ReguladorTermico", lambda: governor)
+    monkeypatch.setattr(governor, "tick", fail_tick)
+    monkeypatch.setattr(governor_module.sys, "argv", ["tools/regulador_termico.py"])
+    monkeypatch.setattr(governor_module.time, "sleep", lambda _seconds: None)
+
+    with pytest.raises(RuntimeError, match="simulated tick failure"):
+        governor_module.main()
+
+    assert [command[-1] for command in calls] == [
+        "CPUQuota=400%", "CPUQuota=100%", "CPUQuota=400%",
+    ]
+
+
+def test_recover_cli_restores_full_quota(tmp_path, monkeypatch):
+    governor, _, _, _, calls, _ = _scenario(tmp_path)
+    governor._set_quota(100, "test", 90.0, [])
+    actions = []
+    restore = governor.restore_full
+
+    def record_restore(action="recovery"):
+        actions.append(action)
+        return restore(action)
+
+    monkeypatch.setattr(governor_module, "ReguladorTermico", lambda: governor)
+    monkeypatch.setattr(governor, "restore_full", record_restore)
+    monkeypatch.setattr(governor_module.sys, "argv", ["tools/regulador_termico.py", "--recover"])
+
+    assert governor_module.main() == 0
+    assert actions == ["recovery"]
+    assert calls[-1][-1] == "CPUQuota=400%"
+
+
+def test_dry_run_recover_does_not_call_systemctl_or_write_log(tmp_path, monkeypatch, capsys):
+    governor, _, _, _, calls, _ = _scenario(tmp_path)
+    monkeypatch.setattr(governor_module, "ReguladorTermico", lambda: governor)
+    monkeypatch.setattr(
+        governor_module.sys,
+        "argv",
+        ["tools/regulador_termico.py", "--dry-run", "--recover"],
+    )
+
+    assert governor_module.main() == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload == {
+        "mode": "dry-run",
+        "slice": "app-bb-trabajo.slice",
+        "would_set_cpu_quota_percent": 400,
+        "reason": "recovery",
+    }
+    assert calls == []
+    assert not governor.log_path.exists()
 
 
 def test_dry_run_reports_quota_without_systemctl_or_state_changes(tmp_path):
@@ -246,7 +393,7 @@ def test_cli_without_orca_ancestry_is_not_a_candidate(tmp_path):
     result = governor.tick()
 
     assert result["candidates"] == 0
-    assert calls == []
+    assert calls[-1][-1] == "CPUQuota=200%"
 
 
 @pytest.mark.parametrize("flags", [("-X", "utf8"), ("-W", "ignore"), ("-u",)])
@@ -266,7 +413,7 @@ def test_retrieval_server_with_python_flags_is_denied_from_candidates(tmp_path, 
     result = governor.tick()
 
     assert result["candidates"] == 0
-    assert calls == []
+    assert calls[-1][-1] == "CPUQuota=200%"
 
 
 def test_heavy_job_must_be_the_running_script_not_an_argument(tmp_path):
@@ -280,7 +427,7 @@ def test_heavy_job_must_be_the_running_script_not_an_argument(tmp_path):
     result = governor.tick()
 
     assert result["candidates"] == 0
-    assert calls == []
+    assert calls[-1][-1] == "CPUQuota=200%"
 
 
 def test_systemctl_failure_does_not_advance_the_quota_state(tmp_path):
