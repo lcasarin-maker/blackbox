@@ -105,6 +105,13 @@ def _script_invocado(proceso: Proceso, segmentos_objetivo: tuple[str, ...]) -> b
     return script is not None and tuple(Path(script).parts[-len(segmentos_objetivo):]) == segmentos_objetivo
 
 
+def _leer_cwd(directory: Path) -> str:
+    try:
+        return os.readlink(directory / "cwd")
+    except OSError:
+        return ""
+
+
 def _leer_proceso(proc_dir: Path, pid: int) -> Proceso | None:
     directory = proc_dir / str(pid)
     try:
@@ -135,7 +142,7 @@ def _leer_proceso(proc_dir: Path, pid: int) -> Proceso | None:
             tty=int(campos[4]),
             process_group=int(campos[2]),
             foreground_group=int(campos[5]),
-            cwd=os.readlink(directory / "cwd") if (directory / "cwd").exists() else "",
+            cwd=_leer_cwd(directory),
         )
     except (OSError, ValueError, IndexError):
         return None
