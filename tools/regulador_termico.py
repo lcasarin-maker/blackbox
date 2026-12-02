@@ -12,22 +12,23 @@ import os
 from pathlib import Path
 import signal
 import sys
+import subprocess
 import time
 
 DATA_DIR = Path(os.environ.get("BLACKBOX_DATA", Path.home() / ".local/share/blackbox"))
 THERMAL_STATE_PATH = DATA_DIR / "estado_termico.json"
 TELEMETRY_PATH = DATA_DIR / "atom_gpu_telemetry.jsonl"
-STATE_PATH = Path.home() / ".local/state/blackbox/thermal-governor.state.json"
 LOG_PATH = Path.home() / ".local/state/blackbox/thermal-governor.jsonl"
 PROC_DIR = Path("/proc")
 INTERVALO_S = 5.0
 LATIDO_TERMICO_S = 60.0
 LATIDO_CPU_S = 30.0
-ESPERA_REANUDAR_S = 30.0
-TOPE_PAUSA_S = 2 * 60 * 60
-TOPE_REANUDAR_C = 75.0
+QUOTA_STEP_INTERVAL_SECONDS = 30.0
 MISSING_TELEMETRY_LIMIT_SECONDS = 2 * 60
 ANCHO_COLA_BYTES = 256 * 1024
+CPU_SLICE = "bb-trabajo.slice"
+CPU_QUOTA_STEPS = (400, 200, 100)
+FULL_CPU_QUOTA = CPU_QUOTA_STEPS[0]
 
 NOMBRES_PROTEGIDOS = {
     "systemd", "orca-ide", "orca-agents", "orca-provider-exec", "orca-sidecar",
@@ -41,7 +42,6 @@ NOMBRES_ANCESTRO_DENEGADO = {
     "containerd-shim", "containerd-shim-runc-v2", "rootlesskit", "postgres",
     "postmaster", "vllm",
 }
-NOMBRES_TRANSPARENTES = {"orca-provider-exec", "orca-sidecar"}
 CLI_AGENTES = {"codex", "claude", "agy", "antigravity", "gemini", "opencode"}
 MARCAS_PTY_AGENTE = {
     "ORCA_AGENT_SESSION", "ORCA_AGENT_ID", "ORCA_AGENT_IDENTITY",
@@ -54,12 +54,10 @@ INTERACTIVE_SHELLS = {"bash", "zsh", "fish", "ksh", "csh", "tcsh", "sh", "dash"}
 class Proceso:
     pid: int
     ppid: int
-    estado: str
     comm: str
     argv: tuple[str, ...]
     exe: str
     inicio: int
-    ticks: int
     tty: int
     process_group: int
     foreground_group: int
@@ -133,12 +131,10 @@ def _leer_proceso(proc_dir: Path, pid: int) -> Proceso | None:
         return Proceso(
             pid=int(stat[:inicio_comm].strip()),
             ppid=int(campos[1]),
-            estado=campos[0],
             comm=stat[inicio_comm + 1:fin_comm],
             argv=argv,
             exe=exe,
             inicio=int(campos[19]),
-            ticks=int(campos[11]) + int(campos[12]),
             tty=int(campos[4]),
             process_group=int(campos[2]),
             foreground_group=int(campos[5]),
@@ -297,70 +293,6 @@ def _raiz_permitida(
     return None
 
 
-def _raiz_vigente(
-    pid: int,
-    kind: str,
-    inicio: int,
-    procesos: dict[int, Proceso],
-    proc_dir: Path,
-) -> bool:
-    root = procesos.get(pid)
-    if root is None or root.inicio != inicio or _es_protegido(root, os.getpid()):
-        return False
-    if kind == "heavy_job":
-        return _es_heavy_job(root) and not _bloqueado_por_ancestro(root, procesos)
-    if kind == "orca-agent-pty":
-        return _es_raiz_pty(root, procesos, proc_dir)
-    return kind == "orca-agent-session" and _es_cli_agente(root, procesos)
-
-
-def _arbol_seguro(
-    root_pid: int,
-    procesos: dict[int, Proceso],
-    proc_dir: Path,
-    self_pid: int,
-    pid_reusados: set[int] | None = None,
-) -> dict[int, Proceso]:
-    children: dict[int, list[int]] = {}
-    for proceso in procesos.values():
-        children.setdefault(proceso.ppid, []).append(proceso.pid)
-    result = {}
-    pending = [root_pid]
-    pid_reusados = pid_reusados or set()
-    vistos = set()
-    while pending:
-        pid = pending.pop()
-        if pid in pid_reusados or pid in vistos:
-            continue
-        vistos.add(pid)
-        proceso = procesos.get(pid)
-        if proceso is None:
-            continue
-        if _es_protegido(proceso, self_pid):
-            if _nombre(proceso.exe) in NOMBRES_TRANSPARENTES or proceso.comm.lower() in NOMBRES_TRANSPARENTES:
-                pending.extend(children.get(pid, []))
-            continue
-        if _is_terminal_protected(proceso):
-            pending.extend(children.get(pid, []))
-            continue
-        if pid != root_pid and _bloqueado_por_ancestro(proceso, procesos):
-            continue
-        result[pid] = proceso
-        pending.extend(children.get(pid, []))
-    return result
-
-
-def _profundidad(pid: int, root_pid: int, procesos: dict[int, Proceso]) -> int:
-    depth = 0
-    current = procesos.get(pid)
-    vistos = set()
-    while current and current.pid != root_pid and current.ppid not in vistos:
-        vistos.add(current.ppid)
-        current = procesos.get(current.ppid)
-        depth += 1
-    return depth
-
-
 def _fecha_epoch(value: str) -> float | None:
     if not isinstance(value, str):
         return None
@@ -401,6 +333,16 @@ def _leer_estado_termico(path: Path, now: float) -> dict | None:
         return None
 
 
+def _ultima_actualizacion_termica(path: Path) -> float | None:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return None
+        return _fecha_epoch(data.get("actualizado"))
+    except (OSError, ValueError):
+        return None
+
+
 def _leer_cpu_top(path: Path, now: float) -> list[dict] | None:
     try:
         with path.open("rb") as handle:
@@ -434,421 +376,188 @@ def _leer_cpu_top(path: Path, now: float) -> list[dict] | None:
 
 
 class ReguladorTermico:
-    """Pausa sólo trabajos cuyo árbol conserva una raíz de agente permitida."""
+    """Adjust the worker slice quota from fresh thermal state and allowed workloads."""
 
     def __init__(
         self,
         proc_dir: Path = PROC_DIR,
         thermal_state_path: Path = THERMAL_STATE_PATH,
         telemetry_path: Path = TELEMETRY_PATH,
-        state_path: Path = STATE_PATH,
         log_path: Path = LOG_PATH,
-        signal_sender=None,
+        command_runner=None,
         clock=None,
     ):
         self.proc_dir = Path(proc_dir)
         self.thermal_state_path = Path(thermal_state_path)
         self.telemetry_path = Path(telemetry_path)
-        self.state_path = Path(state_path)
         self.log_path = Path(log_path)
-        self.signal_sender = signal_sender or os.kill
+        self.command_runner = command_runner or self._run_systemctl
         self.clock = clock or time.time
-        self.paused: list[dict] = []
-        self.last_resume_at = float("-inf")
+        self.current_quota = FULL_CPU_QUOTA
+        self.last_adjustment_at = float("-inf")
         self.telemetry_missing_since: float | None = None
-        self._cargar_estado()
 
-    def _cargar_estado(self) -> None:
-        try:
-            data = json.loads(self.state_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return
-        if not isinstance(data, dict) or data.get("version") != 1 or data.get("boot_id") != self._boot_id():
-            return
-        paused = data.get("pausados", [])
-        if isinstance(paused, list):
-            self.paused = [
-                row for row in paused
-                if isinstance(row, dict)
-                and isinstance(row.get("procesos"), dict)
-                and isinstance(row.get("root_pid"), int)
-                and isinstance(row.get("root_start_time"), int)
-            ]
-        try:
-            value = data.get("ultimo_resume_at")
-            self.last_resume_at = float("-inf") if value is None else float(value)
-        except (TypeError, ValueError):
-            self.last_resume_at = float("-inf")
-        try:
-            value = data.get("thermal_telemetry_missing_since")
-            self.telemetry_missing_since = None if value is None else float(value)
-            if self.telemetry_missing_since is not None and not math.isfinite(self.telemetry_missing_since):
-                self.telemetry_missing_since = None
-        except (TypeError, ValueError):
-            self.telemetry_missing_since = None
-
-    def _boot_id(self) -> str | None:
-        try:
-            return (self.proc_dir / "sys/kernel/random/boot_id").read_text(encoding="ascii").strip()
-        except OSError:
-            return None
-
-    def _guardar_estado(self) -> None:
-        self.state_path.parent.mkdir(parents=True, exist_ok=True)
-        data = {
-            "version": 1,
-            "boot_id": self._boot_id(),
-            "ultimo_resume_at": self.last_resume_at if math.isfinite(self.last_resume_at) else None,
-            "thermal_telemetry_missing_since": self.telemetry_missing_since,
-            "pausados": self.paused,
-        }
-        temporary = self.state_path.with_suffix(self.state_path.suffix + ".tmp")
-        with temporary.open("w", encoding="utf-8") as handle:
-            json.dump(data, handle, ensure_ascii=False, sort_keys=True)
-            handle.flush()
-            os.fsync(handle.fileno())
-        temporary.chmod(0o600)
-        temporary.replace(self.state_path)
-
-    def _registrar(self, action: str, tree: dict, temp: float | None) -> None:
-        self.log_path.parent.mkdir(parents=True, exist_ok=True)
-        record = {
-            "ts": datetime.now(timezone.utc).isoformat(),
-            "accion": action,
-            "pid": tree["root_pid"],
-            "comando": tree.get("command", ""),
-            "temp_c": temp,
-            "pids": sorted(int(pid) for pid in tree.get("procesos", {})),
-        }
-        with self.log_path.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+    @staticmethod
+    def _run_systemctl(command: list[str]) -> None:
+        subprocess.run(command, check=True, capture_output=True, text=True)
 
     def _raices_candidatas(
-        self, procesos: dict[int, Proceso], rows: list[dict]
+        self, processes: dict[int, Proceso], rows: list[dict]
     ) -> list[dict]:
-        agrupadas = {}
+        grouped = {}
         for row in rows:
-            proceso = procesos.get(row["pid"])
-            if proceso is None or _es_protegido(proceso, os.getpid()) or _bloqueado_por_ancestro(proceso, procesos):
+            process = processes.get(row["pid"])
+            if (
+                process is None
+                or _es_protegido(process, os.getpid())
+                or _bloqueado_por_ancestro(process, processes)
+            ):
                 continue
-            root = _raiz_permitida(proceso, procesos, self.proc_dir)
+            root = _raiz_permitida(process, processes, self.proc_dir)
             if root is None:
                 continue
             root_pid, kind, root_start = root
-            tree = next((item for item in self.paused if str(root_pid) in item.get("procesos", {})), None)
-            if tree is not None:
-                continue
-            item = agrupadas.setdefault(root_pid, {
+            item = grouped.setdefault(root_pid, {
                 "root_pid": root_pid,
                 "root_start_time": root_start,
                 "kind": kind,
-                "command": procesos[root_pid].comm,
+                "command": processes[root_pid].comm,
                 "cpu_pct": 0.0,
                 "top_pids": [],
             })
             item["cpu_pct"] += float(row["cpu_pct"])
             item["top_pids"].append(row["pid"])
-        return sorted(agrupadas.values(), key=lambda item: (-item["cpu_pct"], item["root_pid"]))
+        return sorted(grouped.values(), key=lambda item: (-item["cpu_pct"], item["root_pid"]))
 
-    def _nueva_arbol(self, candidate: dict, members: dict[int, Proceso]) -> dict:
-        return {
-            "root_pid": candidate["root_pid"],
-            "root_start_time": candidate["root_start_time"],
-            "kind": candidate["kind"],
-            "command": candidate["command"],
-            "cpu_pct": candidate["cpu_pct"],
-            "paused_at": self.clock(),
-            "pid_reusados": [],
-            "procesos": {
-                str(pid): {
-                    "start_time": process.inicio,
-                    "command": process.comm,
-                    "depth": _profundidad(pid, candidate["root_pid"], members),
-                    "estado": "pendiente",
-                }
-                for pid, process in members.items()
-            },
-        }
-
-    def _refrescar_arbol(self, tree: dict) -> tuple[dict[int, Proceso], dict[int, Proceso]]:
-        processes = _leer_procesos(self.proc_dir)
-        if not _raiz_vigente(
-            tree["root_pid"], tree["kind"], tree["root_start_time"], processes, self.proc_dir
-        ):
-            return processes, {}
-        members = _arbol_seguro(
-            tree["root_pid"], processes, self.proc_dir, os.getpid(),
-            set(tree.get("pid_reusados", [])),
-        )
-        return processes, members
-
-    def _enviar_pausa(self, tree: dict, temp: float) -> bool:
+    def _log_quota(self, action: str, quota: int, temp: float | None, candidates: list[dict]) -> None:
         try:
-            self.paused.append(tree)
-            self._guardar_estado()
-        except OSError:
-            self.paused = [item for item in self.paused if item is not tree]
-            return False
-
-        try:
-            while True:
-                processes, members = self._refrescar_arbol(tree)
-                if not members:
-                    raise ProcessLookupError("workload root disappeared or lost its allow-listed ancestry")
-                for pid, process in members.items():
-                    key = str(pid)
-                    current = tree["procesos"].get(key)
-                    if current is None:
-                        tree["procesos"][key] = {
-                            "start_time": process.inicio,
-                            "command": process.comm,
-                            "depth": _profundidad(pid, tree["root_pid"], members),
-                            "estado": "pendiente",
-                        }
-                        self._guardar_estado()
-                    elif current["start_time"] != process.inicio:
-                        del tree["procesos"][key]
-                        tree.setdefault("pid_reusados", []).append(pid)
-                        self._guardar_estado()
-
-                pending = [
-                    int(pid) for pid, record in tree["procesos"].items()
-                    if record["estado"] == "pendiente"
-                ]
-                if not pending:
-                    latest, refreshed = self._refrescar_arbol(tree)
-                    reused = set(tree.get("pid_reusados", []))
-                    new_members = [
-                        pid for pid in refreshed
-                        if str(pid) not in tree["procesos"] and pid not in reused
-                    ]
-                    if new_members:
-                        continue
-                    self._guardar_estado()
-                    try:
-                        self._registrar("pausa", tree, temp)
-                    except OSError as error:
-                        print(f"regulador_termico: no se pudo registrar la pausa: {error}", file=sys.stderr)
-                    return True
-
-                snapshot = _leer_procesos(self.proc_dir)
-                if not _raiz_vigente(
-                    tree["root_pid"], tree["kind"], tree["root_start_time"], snapshot, self.proc_dir
-                ):
-                    raise ProcessLookupError("workload root identity changed before signal")
-                current_members = _arbol_seguro(
-                    tree["root_pid"], snapshot, self.proc_dir, os.getpid(),
-                    set(tree.get("pid_reusados", [])),
-                )
-                for member_pid, member in current_members.items():
-                    key = str(member_pid)
-                    saved = tree["procesos"].get(key)
-                    if saved is None:
-                        tree["procesos"][key] = {
-                            "start_time": member.inicio,
-                            "command": member.comm,
-                            "depth": _profundidad(member_pid, tree["root_pid"], current_members),
-                            "estado": "pendiente",
-                        }
-                        self._guardar_estado()
-                    elif saved["start_time"] != member.inicio:
-                        del tree["procesos"][key]
-                        tree.setdefault("pid_reusados", []).append(member_pid)
-                        self._guardar_estado()
-                pending = [
-                    int(pid) for pid, record in tree["procesos"].items()
-                    if record["estado"] == "pendiente"
-                ]
-                eligible = [pid for pid in pending if pid in current_members]
-                if not eligible:
-                    for pid in pending:
-                        tree["procesos"].pop(str(pid), None)
-                    self._guardar_estado()
-                    continue
-                pid = max(eligible, key=lambda item: _profundidad(item, tree["root_pid"], current_members))
-                record = tree["procesos"][str(pid)]
-                process = _leer_proceso(self.proc_dir, pid)
-                if (
-                    process is None
-                    or process.inicio != record["start_time"]
-                    or pid not in current_members
-                    or _es_protegido(process, os.getpid())
-                    or _bloqueado_por_ancestro(process, snapshot)
-                ):
-                    tree["procesos"].pop(str(pid), None)
-                    if process is not None and process.inicio != record["start_time"]:
-                        tree.setdefault("pid_reusados", []).append(pid)
-                    self._guardar_estado()
-                    continue
-                record["estado"] = "intento"
-                self._guardar_estado()
-                try:
-                    self.signal_sender(pid, signal.SIGSTOP)
-                except OSError:
-                    record["estado"] = "pendiente"
-                    self._guardar_estado()
-                    raise
-                record["estado"] = "pausado"
-                self._guardar_estado()
-        except (OSError, ProcessLookupError) as error:
-            print(f"regulador_termico: pausa parcial revertida: {error}", file=sys.stderr)
-            self._reanudar_arbol(tree, temp, registrar=False)
-            return False
-
-    def _reanudar_arbol(self, tree: dict, temp: float | None, *, registrar: bool = True) -> bool:
-        completos = True
-        for pid_text, record in sorted(
-            tree.get("procesos", {}).items(),
-            key=lambda item: item[1].get("depth", 0),
-        ):
-            pid = int(pid_text)
-            process = _leer_proceso(self.proc_dir, pid)
-            if process is None or process.inicio != record.get("start_time"):
-                tree["procesos"].pop(pid_text, None)
-                try:
-                    self._guardar_estado()
-                except OSError:
-                    completos = False
-                continue
-            if record.get("estado") not in {"pausado", "intento"}:
-                tree["procesos"].pop(pid_text, None)
-                try:
-                    self._guardar_estado()
-                except OSError:
-                    completos = False
-                continue
-            try:
-                self.signal_sender(pid, signal.SIGCONT)
-            except ProcessLookupError:
-                tree["procesos"].pop(pid_text, None)
-            except OSError as error:
-                print(f"regulador_termico: no se pudo reanudar PID {pid}: {error}", file=sys.stderr)
-                completos = False
-                continue
-            else:
-                tree["procesos"].pop(pid_text, None)
-            try:
-                self._guardar_estado()
-            except OSError as error:
-                print(f"regulador_termico: no se pudo guardar recuperación: {error}", file=sys.stderr)
-                completos = False
-
-        if not tree.get("procesos"):
-            self.paused = [item for item in self.paused if item is not tree]
-            try:
-                self._guardar_estado()
-            except OSError as error:
-                print(f"regulador_termico: estado vacío pendiente de guardar: {error}", file=sys.stderr)
-        if registrar:
-            try:
-                self._registrar("reanuda", tree, temp)
-            except OSError as error:
-                print(f"regulador_termico: no se pudo registrar la reanudación: {error}", file=sys.stderr)
-        return completos and not tree.get("procesos")
-
-    def recover(self) -> None:
-        self._cargar_estado()
-        for tree in sorted(self.paused, key=lambda item: item.get("paused_at", 0)):
-            self._reanudar_arbol(tree, None)
-        try:
-            self._guardar_estado()
+            self.log_path.parent.mkdir(parents=True, exist_ok=True)
+            record = {
+                "ts": datetime.now(timezone.utc).isoformat(),
+                "action": action,
+                "slice": CPU_SLICE,
+                "cpu_quota_percent": quota,
+                "temp_c": temp,
+                "candidate_roots": [candidate["root_pid"] for candidate in candidates],
+            }
+            with self.log_path.open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps(record, ensure_ascii=False) + "\n")
         except OSError as error:
-            print(f"regulador_termico: estado de recuperación pendiente: {error}", file=sys.stderr)
+            print(f"thermal_governor: could not write quota log: {error}", file=sys.stderr)
 
-    def _reanudar_uno(self, thermal: dict) -> None:
-        now = self.clock()
-        if now - self.last_resume_at < ESPERA_REANUDAR_S:
-            return
-        temp = thermal["temp_c"]
-        eligible = [
-            tree for tree in self.paused
-            if now - tree.get("paused_at", now) <= TOPE_PAUSA_S or temp < TOPE_REANUDAR_C
+    def _set_quota(
+        self,
+        quota: int,
+        action: str,
+        temp: float | None,
+        candidates: list[dict],
+        *,
+        force: bool = False,
+    ) -> bool:
+        if not force and quota == self.current_quota:
+            return True
+        command = [
+            "systemctl", "--user", "set-property", "--runtime", CPU_SLICE,
+            f"CPUQuota={quota}%",
         ]
-        if not eligible:
-            return
-        tree = min(eligible, key=lambda item: item.get("paused_at", 0))
-        self.last_resume_at = now
         try:
-            self._guardar_estado()
-        except OSError as error:
-            self.last_resume_at = float("-inf")
-            print(f"regulador_termico: no se pudo guardar el intervalo de reanudación: {error}", file=sys.stderr)
-            return
-        if self._reanudar_arbol(tree, temp):
-            try:
-                self._guardar_estado()
-            except OSError as error:
-                print(f"regulador_termico: no se pudo guardar el intervalo de reanudación: {error}", file=sys.stderr)
+            self.command_runner(command)
+        except (OSError, subprocess.CalledProcessError) as error:
+            print(f"thermal_governor: could not set {CPU_SLICE} CPUQuota: {error}", file=sys.stderr)
+            return False
+        self.current_quota = quota
+        self.last_adjustment_at = self.clock()
+        self._log_quota(action, quota, temp, candidates)
+        return True
+
+    def _next_quota(
+        self,
+        thermal: dict | None,
+        candidates: list[dict],
+        missing_since: float | None,
+        now: float,
+    ) -> tuple[int | None, str]:
+        if thermal is None:
+            if (
+                missing_since is not None
+                and now - missing_since > MISSING_TELEMETRY_LIMIT_SECONDS
+                and self.current_quota != FULL_CPU_QUOTA
+            ):
+                return FULL_CPU_QUOTA, "telemetry_missing_restore"
+            return None, "telemetry_missing"
+        if now - self.last_adjustment_at < QUOTA_STEP_INTERVAL_SECONDS:
+            return None, "step_interval"
+        hot = (
+            thermal["estado"] in {"sostenida", "sobre_100"}
+            and bool(thermal["zonas_en_sostenida"])
+        )
+        if hot and candidates and self.current_quota > CPU_QUOTA_STEPS[-1]:
+            index = CPU_QUOTA_STEPS.index(self.current_quota)
+            return CPU_QUOTA_STEPS[index + 1], "thermal_step_down"
+        if thermal["estado"] == "normal" and self.current_quota < FULL_CPU_QUOTA:
+            index = CPU_QUOTA_STEPS.index(self.current_quota)
+            return CPU_QUOTA_STEPS[index - 1], "thermal_step_up"
+        return None, "hold"
 
     def tick(self, *, dry_run: bool = False) -> dict:
         now = self.clock()
         thermal = _leer_estado_termico(self.thermal_state_path, now)
-        if thermal is None:
-            if self.telemetry_missing_since is None:
-                self.telemetry_missing_since = now
-                try:
-                    self._guardar_estado()
-                except OSError as error:
-                    print(f"thermal_governor: could not save missing telemetry state: {error}", file=sys.stderr)
-            elif now - self.telemetry_missing_since > MISSING_TELEMETRY_LIMIT_SECONDS and self.paused:
-                self.recover()
-        elif self.telemetry_missing_since is not None:
-            self.telemetry_missing_since = None
-            try:
-                self._guardar_estado()
-            except OSError as error:
-                print(f"thermal_governor: could not save telemetry recovery state: {error}", file=sys.stderr)
         processes = _leer_procesos(self.proc_dir)
         rows = _leer_cpu_top(self.telemetry_path, now) or []
         candidates = self._raices_candidatas(processes, rows)
-        hot = (
-            thermal is not None
-            and thermal["estado"] in {"sostenida", "sobre_100"}
-            and bool(thermal["zonas_en_sostenida"])
-        )
+        missing_since = self.telemetry_missing_since
+        if thermal is None and missing_since is None:
+            last_update = _ultima_actualizacion_termica(self.thermal_state_path)
+            missing_since = last_update if last_update is not None and last_update <= now else now
+        elif thermal is None:
+            last_update = _ultima_actualizacion_termica(self.thermal_state_path)
+            if last_update is not None and last_update <= now:
+                missing_since = last_update
+        target, reason = self._next_quota(thermal, candidates, missing_since, now)
         if dry_run:
-            would_pause = candidates[0] if hot and candidates else None
             return {
-                "modo": "dry-run",
-                "estado_termico": thermal["estado"] if thermal else "desconocido",
+                "mode": "dry-run",
+                "thermal_state": thermal["estado"] if thermal else "unavailable",
                 "temp_c": thermal["temp_c"] if thermal else None,
-                "candidatos": candidates,
-                "pausaria": would_pause,
+                "slice": CPU_SLICE,
+                "would_set_cpu_quota_percent": target,
+                "reason": reason,
+                "candidates": candidates,
             }
         if thermal is None:
+            if self.telemetry_missing_since is None:
+                self.telemetry_missing_since = now
+            if target == FULL_CPU_QUOTA:
+                self._set_quota(target, reason, None, candidates)
             return {
-                "estado": "sin_telemetria_fresca",
-                "pausados": len(self.paused),
-                "missing_for_seconds": None if self.telemetry_missing_since is None else max(0, now - self.telemetry_missing_since),
+                "thermal_state": "unavailable",
+                "missing_for_seconds": max(0, now - self.telemetry_missing_since),
+                "cpu_quota_percent": self.current_quota,
             }
-        if hot:
-            if candidates:
-                candidate = candidates[0]
-                members = _arbol_seguro(candidate["root_pid"], processes, self.proc_dir, os.getpid())
-                tree = self._nueva_arbol(candidate, members)
-                self._enviar_pausa(tree, thermal["temp_c"])
-        elif thermal["estado"] == "normal":
-            self._reanudar_uno(thermal)
-        return {"estado_termico": thermal["estado"], "pausados": len(self.paused)}
+        self.telemetry_missing_since = None
+        if target is not None:
+            self._set_quota(target, reason, thermal["temp_c"], candidates)
+        return {
+            "thermal_state": thermal["estado"],
+            "cpu_quota_percent": self.current_quota,
+            "candidates": len(candidates),
+        }
 
-    def shutdown(self) -> None:
-        for tree in sorted(self.paused, key=lambda item: item.get("paused_at", 0)):
-            self._reanudar_arbol(tree, None)
-        try:
-            self._guardar_estado()
-        except OSError as error:
-            print(f"regulador_termico: recuperación seguirá pendiente: {error}", file=sys.stderr)
+    def restore_full(self, action: str = "recovery") -> bool:
+        return self._set_quota(FULL_CPU_QUOTA, action, None, [], force=True)
+
+    def shutdown(self) -> bool:
+        return self.restore_full("shutdown")
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Gobernador térmico de procesos de agentes")
-    parser.add_argument("--dry-run", action="store_true", help="muestra los árboles elegibles sin señalarlos")
-    parser.add_argument("--recover", action="store_true", help="reanuda las pausas persistidas")
+    parser = argparse.ArgumentParser(description="Thermal quota governor for worker workloads")
+    parser.add_argument("--dry-run", action="store_true", help="show decisions without changing system properties")
+    parser.add_argument("--recover", action="store_true", help="restore the full worker slice quota")
     args = parser.parse_args()
     governor = ReguladorTermico()
     if args.recover:
-        governor.recover()
-        return 0
+        return 0 if governor.restore_full("recovery") else 1
     if args.dry_run:
         print(json.dumps(governor.tick(dry_run=True), ensure_ascii=False, sort_keys=True))
         return 0
@@ -861,7 +570,7 @@ def main() -> int:
 
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
-    governor.recover()
+    governor.restore_full("startup")
     try:
         while not stopping:
             governor.tick()

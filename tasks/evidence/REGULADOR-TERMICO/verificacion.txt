@@ -1,39 +1,35 @@
 $ PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_regulador_termico.py -q
-.....................                                                    [100%]
-21 passed in 0.80s
+.............                                                            [100%]
+13 passed in 0.09s
 rc=0
 
-$ python3 -B tools/inventario.py --check
+$ PYTHONDONTWRITEBYTECODE=1 python3 -B tools/inventario.py --check
 [inventario] HALLAZGOS: 0
 [inventario] OK: los dos inventarios describen el repo y la maquina.
 rc=0
 
-$ python3 ../../delfos/batfish/tools/atenea_control_negativo.py "$PWD" --guarda 'tools/regulador_termico.py:return bool(nombres & NOMBRES_PROTEGIDOS) or _es_retrieval(proceso) or _es_vllm_embed(proceso)' --reemplazo 'return False' --prueba 'PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_regulador_termico.py -k denies_protected_processes -q' --log ~/scratch/blackbox/regulador-termico/deny-third.log
-atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/regulador_termico.py sha256_mutado=a45d5b68fd91b938f09e59022be3b5213175249cd51fab5c6e3c1872d85e6e9a log=~/scratch/blackbox/regulador-termico/deny-third.log
+$ cd ~/scratch/delfos/thermal-quota/repo && PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_heavy_job.py -q
+......                                                                   [100%]
+6 passed in 2.85s
+rc=0
 
-$ python3 ../../delfos/batfish/tools/atenea_control_negativo.py "$PWD" --guarda 'tools/regulador_termico.py:process.inicio != record["start_time"]' --reemplazo 'False' --prueba 'PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_regulador_termico.py -k rechecks_pid_start_time -q' --log ~/scratch/blackbox/regulador-termico/pid-start-third.log
-atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/regulador_termico.py sha256_mutado=9bef63719711ca09ff35ecdbb23dd2168b83b59b9d6bf6d77c4b9bf321ada3f0 log=~/scratch/blackbox/regulador-termico/pid-start-third.log
+$ git -C ~/projects/delfos apply --check ~/scratch/delfos/thermal-quota/heavy-job-slice.patch
+rc=0
 
-$ python3 ../../delfos/batfish/tools/atenea_control_negativo.py "$PWD" --guarda 'tools/regulador_termico.py:snapshot = _leer_procesos(self.proc_dir)' --reemplazo 'snapshot = processes' --prueba 'PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_regulador_termico.py -k refreshes_ancestry -q' --log ~/scratch/blackbox/regulador-termico/resnapshot-third.log
-atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/regulador_termico.py sha256_mutado=4cdd0eb0f9937d53bd5399c3c39ced81bdf321120491fa7a102d0327c7d9c817 log=~/scratch/blackbox/regulador-termico/resnapshot-third.log
+$ python3 ../../delfos/batfish/tools/atenea_control_negativo.py "$PWD" --guarda 'tools/regulador_termico.py:if hot and candidates and self.current_quota > CPU_QUOTA_STEPS[-1]:' --reemplazo 'if False:' --prueba 'PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_regulador_termico.py -k steps_down_and_up_with_blackbox_hysteresis -q' --log ~/scratch/blackbox/regulador-termico/slice-step-down-final.log
+atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/regulador_termico.py sha256_mutado=44e08ff62a65580a648ed76646d0f306359efdb3ac0fd48c80d97b347acddcaa log=~/scratch/blackbox/regulador-termico/slice-step-down-final.log
 
-$ python3 ../../delfos/batfish/tools/atenea_control_negativo.py "$PWD" --guarda 'tools/regulador_termico.py:elif thermal["estado"] == "normal":' --reemplazo 'elif thermal["temp_c"] < 88:' --prueba 'PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_regulador_termico.py -k waits_for_blackbox_hysteresis -q' --log ~/scratch/blackbox/regulador-termico/hysteresis-third.log
-atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/regulador_termico.py sha256_mutado=3804f5ed910f21ee66520043189227e2abd8b006bea993dcdec59647eb09cb8b log=~/scratch/blackbox/regulador-termico/hysteresis-third.log
+$ python3 ../../delfos/batfish/tools/atenea_control_negativo.py "$PWD" --guarda 'tools/regulador_termico.py:thermal["estado"] == "normal" and self.current_quota < FULL_CPU_QUOTA' --reemplazo 'thermal["temp_c"] < 88 and self.current_quota < FULL_CPU_QUOTA' --prueba 'PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_regulador_termico.py -k steps_down_and_up_with_blackbox_hysteresis -q' --log ~/scratch/blackbox/regulador-termico/slice-hysteresis-final.log
+atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/regulador_termico.py sha256_mutado=bf2774ad024e0ed8614f4655d68e0fd2164d75da1148054e65eec9ece951b237 log=~/scratch/blackbox/regulador-termico/slice-hysteresis-final.log
 
-$ python3 ../../delfos/batfish/tools/atenea_control_negativo.py "$PWD" --guarda 'tools/regulador_termico.py:return any(parent.comm.lower() == "orca-agents" for parent in ancestors)' --reemplazo 'return True' --prueba 'PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_regulador_termico.py -k agent_cli_without_orca_ancestry -q' --log ~/scratch/blackbox/regulador-termico/orca-root-third.log
-atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/regulador_termico.py sha256_mutado=10805288ada499b3bef4294bdc41117e6bebae7a784b416c1bf879f7e3c7e593 log=~/scratch/blackbox/regulador-termico/orca-root-third.log
+$ python3 ../../delfos/batfish/tools/atenea_control_negativo.py "$PWD" --guarda 'tools/regulador_termico.py:now - missing_since > MISSING_TELEMETRY_LIMIT_SECONDS' --reemplazo 'False' --prueba 'PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_regulador_termico.py -k restores_full_quota_after_two_minutes -q' --log ~/scratch/blackbox/regulador-termico/slice-missing-telemetry-final.log
+atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/regulador_termico.py sha256_mutado=f2a98c4e2f4f5554c746b02ba9f08e83a5a0dac65bad20c1172727075ccea340 log=~/scratch/blackbox/regulador-termico/slice-missing-telemetry-final.log
 
-$ python3 ../../delfos/batfish/tools/atenea_control_negativo.py "$PWD" --guarda 'tools/regulador_termico.py:if record.get("estado") not in {"pausado", "intento"}:' --reemplazo 'if record.get("estado") not in {"pausado", "intento"} or process.estado not in {"T", "t"}:' --prueba 'PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_regulador_termico.py -k pending_sigstop -q' --log ~/scratch/blackbox/regulador-termico/sigcont-d-state-third.log
-atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/regulador_termico.py sha256_mutado=7470c8b9085cc7e10bbc3cef07a195ca8b653b3cfaea7c98da5cf5f7c6eff4cc log=~/scratch/blackbox/regulador-termico/sigcont-d-state-third.log
+$ python3 ../../delfos/batfish/tools/atenea_control_negativo.py "$PWD" --guarda 'tools/regulador_termico.py:if stopping:' --reemplazo 'if False:' --prueba 'PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_regulador_termico.py -k sigterm_path_restores_full_quota -q' --log ~/scratch/blackbox/regulador-termico/slice-sigterm-final.log
+atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/regulador_termico.py sha256_mutado=0a3d64431ab4861bc670b225f51872920398c4027f9ddef3917993dbd8881a6f log=~/scratch/blackbox/regulador-termico/slice-sigterm-final.log
 
-$ python3 ../../delfos/batfish/tools/atenea_control_negativo.py "$PWD" --guarda 'tools/regulador_termico.py:elif now - self.telemetry_missing_since > MISSING_TELEMETRY_LIMIT_SECONDS and self.paused:' --reemplazo 'elif False:' --prueba 'PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_regulador_termico.py -k missing_or_stale_thermal_state_recovers_after_two_minutes -q' --log ~/scratch/blackbox/regulador-termico/telemetry-loss-third.log
-atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/regulador_termico.py sha256_mutado=87a43b3cc5e8746dae885f7faba12d1500b61a065189d77e74c1f88b8131ff3a log=~/scratch/blackbox/regulador-termico/telemetry-loss-third.log
+$ python3 ../../delfos/batfish/tools/atenea_control_negativo.py "$PWD" --guarda 'tools/regulador_termico.py:if dry_run:' --reemplazo 'if False:' --prueba 'PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_regulador_termico.py -k dry_run_reports_quota_without_systemctl -q' --log ~/scratch/blackbox/regulador-termico/slice-dry-run-final.log
+atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/regulador_termico.py sha256_mutado=fff843770b4827483be840e65c53292e14dc2344dc1155513cd301eb19d383d0 log=~/scratch/blackbox/regulador-termico/slice-dry-run-final.log
 
-$ python3 ../../delfos/batfish/tools/atenea_control_negativo.py "$PWD" --guarda 'tools/regulador_termico.py:and proceso.process_group == proceso.foreground_group' --reemplazo 'and False' --prueba 'PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_regulador_termico.py -k foreground_terminal_process_group -q' --log ~/scratch/blackbox/regulador-termico/foreground-group-third.log
-atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/regulador_termico.py sha256_mutado=fb7fcd1757cd8e4e8090d2b90f73cc97a17e6e3342e97fdb4a645b00270c75b5 log=~/scratch/blackbox/regulador-termico/foreground-group-third.log
-
-$ python3 ../../delfos/batfish/tools/atenea_control_negativo.py "$PWD" --guarda 'tools/regulador_termico.py:return "-i" in args or not any(not arg.startswith("-") for arg in args)' --reemplazo 'return False' --prueba 'PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_regulador_termico.py -k interactive_shell_is_never_paused -q' --log ~/scratch/blackbox/regulador-termico/interactive-shell-third.log
-atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/regulador_termico.py sha256_mutado=892e03524ed7bc38572a056275ae7239101f00d5282e17a251883c969cfa1b48 log=~/scratch/blackbox/regulador-termico/interactive-shell-third.log
-
-$ python3 ../../delfos/batfish/tools/atenea_control_negativo.py "$PWD" --guarda 'tools/regulador_termico.py:index += 2' --reemplazo 'index += 1' --prueba 'PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_regulador_termico.py -k retrieval_server_is_protected_when_python_flags_precede_script -q' --log ~/scratch/blackbox/regulador-termico/retrieval-flags-third.log
-atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/regulador_termico.py sha256_mutado=fadefd194423111d3b49202fda43c0ccf54eca5bcae44a6f1ffb368d17b34ffd log=~/scratch/blackbox/regulador-termico/retrieval-flags-third.log
+$ python3 ../../delfos/batfish/tools/atenea_control_negativo.py "$PWD" --guarda 'tools/regulador_termico.py:return any(parent.comm.lower() == "orca-agents" for parent in ancestors)' --reemplazo 'return True' --prueba 'PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_regulador_termico.py -k cli_without_orca_ancestry -q' --log ~/scratch/blackbox/regulador-termico/slice-allowlist-final.log
+atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/regulador_termico.py sha256_mutado=4c17b8ff7268e5a47d6e5b7303792214b329897f77da38c9dd79c2efc6bbf051 log=~/scratch/blackbox/regulador-termico/slice-allowlist-final.log

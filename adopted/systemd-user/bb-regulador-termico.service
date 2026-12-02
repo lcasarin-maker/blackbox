@@ -1,8 +1,8 @@
 [Unit]
-Description=Regulador térmico de procesos de agentes de Blackbox
+Description=Regulador térmico de cuota de CPU para trabajos de Blackbox
 Documentation=file:%h/projects/blackbox/docs/regulador-termico.md
-After=atom-gpu-telemetry.service
-Wants=atom-gpu-telemetry.service
+After=atom-gpu-telemetry.service bb-trabajo.slice
+Wants=atom-gpu-telemetry.service bb-trabajo.slice
 
 [Service]
 Type=simple

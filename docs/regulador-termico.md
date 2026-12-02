@@ -1,31 +1,35 @@
-# Regulador térmico de procesos de agentes
+# Regulador térmico de trabajos
 
-El regulador consume el estado `bb-estado-termico/2` y la atribución top-10 de CPU que publica `atom-gpu-telemetry`; no lee sysfs por separado. Pausa un árbol permitido mientras el estado sea `sostenida` o `sobre_100`, y reanuda un árbol cada 30 segundos cuando Blackbox vuelva a `normal`. Los árboles con más de dos horas de pausa esperan a que la lectura compartida baje de 75 °C; un árbol bloqueado por ese tope no impide reanudar árboles más jóvenes.
+El regulador lee el estado `bb-estado-termico/2` y la atribución top-10 de CPU de `atom-gpu-telemetry`; no lee sysfs. Conserva la lista de raíces permitidas (`orca-agents`, PTY de agente y `tools/heavy_job.py`) y solo actúa cuando identifica una carga de trabajo permitida. El actuador es `systemctl --user set-property --runtime bb-trabajo.slice CPUQuota=...`; nunca detiene ni termina procesos.
 
-Reconoce sesiones descendientes de `orca-agents`, PTY vinculados a una CLI agente o a una marca explícita de sesión, y procesos cuyo script ejecutado sea `tools/heavy_job.py`. Verifica la raíz, la pertenencia al árbol y el `starttime` antes de cada señal. Nunca señala los procesos protegidos por nombre o ejecutable exacto, incluidos el sistema gráfico y los componentes de control de Orca. También excluye las ramas descendientes de SSH, sudo, Tailscale, Docker, PostgreSQL, `retrieval_server.py` y vLLM. Registra las acciones en `~/.local/state/blackbox/thermal-governor.jsonl` y conserva PIDs, `starttime` y estado de señal en `~/.local/state/blackbox/thermal-governor.state.json`.
+La cuota normal es 400 %. Con calor sostenido y zonas por encima de 88 °C, reduce un paso cada 30 segundos: 400 %, 200 %, 100 %. Mantiene la cuota durante la banda de histéresis. Cuando el estado térmico compartido vuelve a `normal` (por debajo de 80 °C), recupera un paso cada 30 segundos. Si falta el estado o su latido vence durante más de dos minutos, restaura 400 % y no vuelve a ajustar hasta recibir telemetría fresca. `SIGTERM`, `SIGINT`, el arranque y `ExecStopPost` también restauran 400 %.
 
-Si falta la telemetría térmica o vence su latido durante más de dos minutos, reanuda todo lo que había pausado y espera datos frescos antes de volver a pausar. No pausa shells interactivos ni grupos de procesos que estén en primer plano en un terminal; identifica el script Python después de sus opciones y resuelve el ejecutable y la ruta del script.
+## Qué cargas entran en el slice
 
-Cuando la raíz es `heavy_job.py`, el controlador y su carga se pausan y reanudan juntos; así su monitor no puede enviar un `SIGCONT` por su cuenta durante una pausa térmica.
+`tools/heavy_job.py` puede colocar sus comandos en `bb-trabajo.slice` con `systemd-run --user --scope --slice=bb-trabajo.slice`. El cambio correspondiente para Delfos está preparado como parche separado; no forma parte de este repositorio ni se aplicó a Delfos.
 
-`SIGTERM`, el arranque tras un fallo y `ExecStopPost` ejecutan la recuperación persistida. `--dry-run` muestra el estado compartido y los árboles que pausarían sin enviar señales ni escribir estado.
+Las sesiones de Orca las crea el proceso `orca-agents`. En la instalación consultada no encontré una opción por sesión para asignar su scope a un slice. Una sesión lanzada directamente por un comando controlado por el usuario puede entrar con `systemd-run --user --scope --slice=bb-trabajo.slice -- <comando-de-agente>`, pero eso no mueve sesiones existentes ni cambia el launcher de Orca. Mientras Orca no exponga esa configuración, el límite cubre `heavy_job.py` y las cargas que este lance; el regulador conserva la allow-list para identificar solo ese trabajo.
 
-Para inspeccionar la selección antes de instalar:
+## Instalación
+
+Luis puede instalar y activar ambas unidades así:
+
+```sh
+cd ~/projects/blackbox
+mkdir -p ~/.config/systemd/user
+cp adopted/systemd-user/bb-trabajo.slice ~/.config/systemd/user/
+cp adopted/systemd-user/bb-regulador-termico.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now bb-trabajo.slice bb-regulador-termico.service
+systemctl --user status bb-trabajo.slice bb-regulador-termico.service
+systemctl --user show bb-trabajo.slice -p CPUQuotaPerSecUSec
+```
+
+Se espera que `bb-trabajo.slice` muestre estado `active` con cuota equivalente a 400 % (`CPUQuotaPerSecUSec=4s`) y que `bb-regulador-termico.service` muestre `Active: active (running)`. En calor sostenido, la propiedad cambia a 200 % (`2s`) y después a 100 % (`1s`). La unidad del regulador no se instala ni activa automáticamente.
+
+Para inspeccionar el estado y la cuota que ajustaría sin invocar `systemctl`:
 
 ```sh
 cd ~/projects/blackbox
 python3 tools/regulador_termico.py --dry-run
 ```
-
-Para instalar y activar el servicio de usuario:
-
-```sh
-cd ~/projects/blackbox
-mkdir -p ~/.config/systemd/user
-cp adopted/systemd-user/bb-regulador-termico.service ~/.config/systemd/user/
-systemctl --user daemon-reload
-systemctl --user enable --now bb-regulador-termico.service
-systemctl --user status bb-regulador-termico.service
-```
-
-`enable` debe crear el enlace bajo `default.target.wants/`; `status` debe mostrar `Active: active (running)`. El servicio espera a `atom-gpu-telemetry.service`; si su estado térmico no está fresco, no inicia nuevas pausas. La unidad no se instala ni activa automáticamente por este cambio.

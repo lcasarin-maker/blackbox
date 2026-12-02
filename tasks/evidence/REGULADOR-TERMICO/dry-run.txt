@@ -1,3 +1,3 @@
 $ PYTHONDONTWRITEBYTECODE=1 python3 -B tools/regulador_termico.py --dry-run
-{"candidatos": [{"command": "python3", "cpu_pct": 1510.04, "kind": "heavy_job", "root_pid": 1764984, "root_start_time": 39677493, "top_pids": [1765576, 1765573, 1766555]}], "estado_termico": "sostenida", "modo": "dry-run", "pausaria": null, "temp_c": 80.2}
+{"candidates": [{"command": "python3", "cpu_pct": 83.87, "kind": "heavy_job", "root_pid": 1816403, "root_start_time": 39765701, "top_pids": [1845783]}, {"command": "python3", "cpu_pct": 19.79, "kind": "heavy_job", "root_pid": 1748194, "root_start_time": 39647629, "top_pids": [1794086]}], "mode": "dry-run", "reason": "hold", "slice": "bb-trabajo.slice", "temp_c": 82.9, "thermal_state": "normal", "would_set_cpu_quota_percent": null}
 rc=0
