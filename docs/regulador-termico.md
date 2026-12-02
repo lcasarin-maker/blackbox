@@ -4,6 +4,8 @@ El regulador consume el estado `bb-estado-termico/2` y la atribución top-10 de 
 
 Reconoce sesiones descendientes de `orca-agents`, PTY vinculados a una CLI agente o a una marca explícita de sesión, y procesos cuyo script ejecutado sea `tools/heavy_job.py`. Verifica la raíz, la pertenencia al árbol y el `starttime` antes de cada señal. Nunca señala los procesos protegidos por nombre o ejecutable exacto, incluidos el sistema gráfico y los componentes de control de Orca. También excluye las ramas descendientes de SSH, sudo, Tailscale, Docker, PostgreSQL, `retrieval_server.py` y vLLM. Registra las acciones en `~/.local/state/blackbox/thermal-governor.jsonl` y conserva PIDs, `starttime` y estado de señal en `~/.local/state/blackbox/thermal-governor.state.json`.
 
+Si falta la telemetría térmica o vence su latido durante más de dos minutos, reanuda todo lo que había pausado y espera datos frescos antes de volver a pausar. No pausa shells interactivos ni grupos de procesos que estén en primer plano en un terminal; identifica el script Python después de sus opciones y resuelve el ejecutable y la ruta del script.
+
 Cuando la raíz es `heavy_job.py`, el controlador y su carga se pausan y reanudan juntos; así su monitor no puede enviar un `SIGCONT` por su cuenta durante una pausa térmica.
 
 `SIGTERM`, el arranque tras un fallo y `ExecStopPost` ejecutan la recuperación persistida. `--dry-run` muestra el estado compartido y los árboles que pausarían sin enviar señales ni escribir estado.

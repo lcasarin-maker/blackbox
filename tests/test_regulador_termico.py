@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 import signal
+import pytest
 
 from tools import regulador_termico as regulador
 
@@ -20,11 +21,13 @@ def _escribir_proceso(
     inicio: int,
     ticks: int = 0,
     tty: int = 0,
+    pgrp: int = 0,
+    tpgid: int = 0,
     estado: str = "S",
 ) -> None:
     directory = proc_dir / str(pid)
     directory.mkdir(exist_ok=True)
-    fields = [estado, str(ppid), "0", "0", str(tty)] + ["0"] * 6
+    fields = [estado, str(ppid), str(pgrp), "0", str(tty), str(tpgid)] + ["0"] * 5
     fields.extend([str(ticks), "0"])
     fields.extend(["0"] * 6)
     fields.extend([str(inicio)])
@@ -223,6 +226,89 @@ def test_heavy_job_must_be_the_running_script_not_an_argument(tmp_path):
     assert calls == []
 
 
+def test_agent_cli_without_orca_ancestry_is_not_eligible(tmp_path):
+    governor, proc_dir, _, telemetry, _, calls, now = _escenario(
+        tmp_path, pids=[(51, 300.0)]
+    )
+    _escribir_proceso(proc_dir, 40, 1, "bash", ["/usr/bin/bash"], inicio=40)
+    _escribir_proceso(
+        proc_dir, 51, 40, "claude", ["/home/user/.local/bin/claude"], inicio=51
+    )
+    _escribir_muestra(telemetry, [(51, 300.0)], now[0])
+
+    governor.tick()
+
+    assert calls == []
+
+
+def test_interactive_shell_is_never_paused_inside_an_agent_tree(tmp_path):
+    governor, proc_dir, _, telemetry, _, calls, now = _escenario(
+        tmp_path, pids=[(13, 90.0), (14, 200.0)]
+    )
+    _escribir_proceso(proc_dir, 20, 1, "python3", [
+        "/usr/bin/python3", "/home/user/projects/blackbox/tools/heavy_job.py"
+    ], inicio=20)
+    _escribir_proceso(
+        proc_dir, 13, 20, "bash", ["/usr/bin/bash"], inicio=13,
+        ticks=500, tty=42, pgrp=300, tpgid=301,
+    )
+    _escribir_proceso(
+        proc_dir, 14, 13, "cargo", ["/usr/bin/cargo", "build"], inicio=14,
+        tty=42, pgrp=302, tpgid=301,
+    )
+    _escribir_muestra(telemetry, [(13, 90.0), (14, 200.0)], now[0])
+
+    governor.tick()
+
+    stopped = {pid for pid, sig in calls if sig == signal.SIGSTOP}
+    assert 13 not in stopped
+    assert 14 in stopped
+
+
+def test_foreground_terminal_process_group_is_not_paused(tmp_path):
+    governor, proc_dir, _, telemetry, _, calls, now = _escenario(
+        tmp_path, pids=[(14, 200.0)]
+    )
+    _escribir_proceso(
+        proc_dir, 12, 11, "bash", ["/usr/bin/bash"], inicio=12,
+        tty=42, pgrp=300, tpgid=301,
+    )
+    _escribir_proceso(
+        proc_dir, 13, 12, "claude", ["/home/user/.local/bin/claude"], inicio=13,
+        tty=42, pgrp=301, tpgid=301,
+    )
+    _escribir_proceso(
+        proc_dir, 14, 13, "cat", ["/usr/bin/cat"], inicio=14,
+        tty=42, pgrp=301, tpgid=301,
+    )
+    _escribir_muestra(telemetry, [(14, 200.0)], now[0])
+
+    governor.tick()
+
+    assert calls == []
+
+
+@pytest.mark.parametrize("flags", [("-X", "utf8"), ("-W", "ignore"), ("-u",)])
+def test_retrieval_server_is_protected_when_python_flags_precede_script(tmp_path, flags):
+    governor, proc_dir, _, telemetry, _, calls, now = _escenario(
+        tmp_path, pids=[(25, 250.0)]
+    )
+    _escribir_proceso(proc_dir, 20, 1, "python3", [
+        "/usr/bin/python3", "/home/user/projects/blackbox/tools/heavy_job.py"
+    ], inicio=20)
+    _escribir_proceso(proc_dir, 24, 20, "python3", [
+        "/usr/bin/python3", *flags, "/opt/miniforge3/bin/retrieval_server.py", "--port", "18091"
+    ], inicio=24)
+    _escribir_proceso(
+        proc_dir, 25, 24, "python3", ["/usr/bin/python3", "worker.py"], inicio=25
+    )
+    _escribir_muestra(telemetry, [(25, 250.0)], now[0])
+
+    governor.tick()
+
+    assert calls == []
+
+
 def test_rechecks_pid_start_time_immediately_before_signal(tmp_path, monkeypatch):
     governor, proc_dir, _, _, _, calls, _ = _escenario(tmp_path)
     original = regulador._leer_proceso
@@ -337,6 +423,17 @@ def test_shutdown_continues_recovery_when_log_write_fails(tmp_path, monkeypatch)
     assert governor.paused == []
 
 
+def test_sends_sigcont_for_pending_sigstop_even_when_process_is_not_stopped(tmp_path):
+    governor, proc_dir, _, _, _, calls, _ = _escenario(tmp_path)
+    governor.tick()
+    _cambiar_estado(proc_dir, 13, "D")
+
+    governor.shutdown()
+
+    assert (13, signal.SIGCONT) in calls
+    assert governor.paused == []
+
+
 def test_resumes_younger_tree_when_oldest_waits_for_hard_cap(tmp_path):
     governor, proc_dir, thermal_state, telemetry, _, calls, now = _escenario(
         tmp_path, pids=[(21, 300.0), (31, 200.0)]
@@ -370,13 +467,39 @@ def test_resumes_younger_tree_when_oldest_waits_for_hard_cap(tmp_path):
     assert {pid for pid, sig in calls if sig == signal.SIGCONT} == youngest_pids
 
 
-def test_missing_thermal_state_does_not_prevent_shutdown_recovery(tmp_path):
-    governor, _, thermal_state, _, _, calls, _ = _escenario(tmp_path)
+@pytest.mark.parametrize("loss", ["missing", "stale"])
+def test_missing_or_stale_thermal_state_recovers_after_two_minutes_and_blocks_pausing(tmp_path, loss):
+    governor, _, thermal_state, telemetry, _, calls, now = _escenario(tmp_path)
     governor.tick()
-    thermal_state.unlink()
+    if loss == "missing":
+        thermal_state.unlink()
+    else:
+        _escribir_estado(thermal_state, 90.0, "sostenida", now[0] - regulador.MISSING_TELEMETRY_LIMIT_SECONDS - 1)
 
+    governor.tick()
+    assert not any(sig == signal.SIGCONT for _, sig in calls)
+    now[0] += regulador.MISSING_TELEMETRY_LIMIT_SECONDS - 1
+    _escribir_muestra(telemetry, [(13, 90.0)], now[0])
+    governor.tick()
+    assert not any(sig == signal.SIGCONT for _, sig in calls)
+
+    now[0] += 2
+    _escribir_muestra(telemetry, [(13, 90.0)], now[0])
     result = governor.tick()
-    governor.shutdown()
-
-    assert result["estado"] == "sin_telemetria_fresca"
     assert {pid for pid, sig in calls if sig == signal.SIGCONT} == {12, 13}
+    assert governor.paused == []
+
+    stops_before = sum(sig == signal.SIGSTOP for _, sig in calls)
+    now[0] += 5
+    _escribir_muestra(telemetry, [(13, 90.0)], now[0])
+    governor.tick()
+    assert sum(sig == signal.SIGSTOP for _, sig in calls) == stops_before
+
+    _escribir_estado(thermal_state, 90.0, "sostenida", now[0])
+    now[0] += 5
+    _escribir_estado(thermal_state, 90.0, "sostenida", now[0])
+    _escribir_muestra(telemetry, [(13, 90.0)], now[0])
+    governor.tick()
+
+    assert sum(sig == signal.SIGSTOP for _, sig in calls) > stops_before
+    assert result["estado"] == "sin_telemetria_fresca"

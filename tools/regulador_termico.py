@@ -26,6 +26,7 @@ LATIDO_CPU_S = 30.0
 ESPERA_REANUDAR_S = 30.0
 TOPE_PAUSA_S = 2 * 60 * 60
 TOPE_REANUDAR_C = 75.0
+MISSING_TELEMETRY_LIMIT_SECONDS = 2 * 60
 ANCHO_COLA_BYTES = 256 * 1024
 
 NOMBRES_PROTEGIDOS = {
@@ -46,6 +47,7 @@ MARCAS_PTY_AGENTE = {
     "ORCA_AGENT_SESSION", "ORCA_AGENT_ID", "ORCA_AGENT_IDENTITY",
     "CODEX_THREAD_ID", "CLAUDE_SESSION_ID",
 }
+INTERACTIVE_SHELLS = {"bash", "zsh", "fish", "ksh", "csh", "tcsh", "sh", "dash"}
 
 
 @dataclass(frozen=True)
@@ -59,26 +61,48 @@ class Proceso:
     inicio: int
     ticks: int
     tty: int
+    process_group: int
+    foreground_group: int
+    cwd: str
 
 
 def _nombre(path: str) -> str:
     return Path(path).name.lower()
 
 
-def _script_invocado(argv: tuple[str, ...], segmentos_objetivo: tuple[str, ...]) -> bool:
-    for indice, token in enumerate(argv):
-        if any(c.isspace() for c in token):
+def _script_python(proceso: Proceso) -> str | None:
+    executable = os.path.realpath(proceso.exe.removesuffix(" (deleted)"))
+    if not Path(executable).name.lower().startswith("python"):
+        return None
+    argv = proceso.argv
+    index = 1
+    while index < len(argv):
+        token = argv[index]
+        if token in {"-c", "-m", "--help", "--version", "-h", "-V"}:
+            return None
+        if token in {"-X", "-W", "--check-hash-based-pycs"}:
+            index += 2
             continue
-        if tuple(Path(token).parts[-len(segmentos_objetivo):]) != segmentos_objetivo:
+        if token == "--":
+            index += 1
+            break
+        if token.startswith("-"):
+            index += 1
             continue
-        if indice == 0:
-            return True
-        for anterior in reversed(argv[:indice]):
-            if _nombre(anterior).startswith("python"):
-                return True
-            if not anterior.startswith("-"):
-                break
-    return False
+        break
+    if index >= len(argv):
+        return None
+    script = Path(argv[index])
+    if not script.is_absolute():
+        if not proceso.cwd:
+            return None
+        script = Path(proceso.cwd) / script
+    return os.path.realpath(script)
+
+
+def _script_invocado(proceso: Proceso, segmentos_objetivo: tuple[str, ...]) -> bool:
+    script = _script_python(proceso)
+    return script is not None and tuple(Path(script).parts[-len(segmentos_objetivo):]) == segmentos_objetivo
 
 
 def _leer_proceso(proc_dir: Path, pid: int) -> Proceso | None:
@@ -109,6 +133,9 @@ def _leer_proceso(proc_dir: Path, pid: int) -> Proceso | None:
             inicio=int(campos[19]),
             ticks=int(campos[11]) + int(campos[12]),
             tty=int(campos[4]),
+            process_group=int(campos[2]),
+            foreground_group=int(campos[5]),
+            cwd=os.readlink(directory / "cwd") if (directory / "cwd").exists() else "",
         )
     except (OSError, ValueError, IndexError):
         return None
@@ -140,15 +167,36 @@ def _ancestros(proceso: Proceso, procesos: dict[int, Proceso]) -> list[Proceso]:
     return result
 
 
-def _es_heavy_job(proceso: Proceso) -> bool:
+def _is_interactive_shell(proceso: Proceso) -> bool:
+    if (
+        proceso.tty == 0
+        or (
+            _nombre(proceso.exe) not in INTERACTIVE_SHELLS
+            and proceso.comm.lower() not in INTERACTIVE_SHELLS
+        )
+    ):
+        return False
+    args = proceso.argv[1:]
+    return "-i" in args or not any(not arg.startswith("-") for arg in args)
+
+
+def _is_terminal_protected(proceso: Proceso) -> bool:
+    if _is_interactive_shell(proceso):
+        return True
     return (
-        _nombre(proceso.exe).startswith("python")
-        and _script_invocado(proceso.argv, ("tools", "heavy_job.py"))
+        proceso.tty != 0
+        and proceso.process_group > 0
+        and proceso.foreground_group > 0
+        and proceso.process_group == proceso.foreground_group
     )
 
 
+def _es_heavy_job(proceso: Proceso) -> bool:
+    return _script_invocado(proceso, ("tools", "heavy_job.py"))
+
+
 def _es_retrieval(proceso: Proceso) -> bool:
-    return _script_invocado(proceso.argv, ("retrieval_server.py",))
+    return _script_invocado(proceso, ("retrieval_server.py",))
 
 
 def _es_vllm_embed(proceso: Proceso) -> bool:
@@ -156,7 +204,7 @@ def _es_vllm_embed(proceso: Proceso) -> bool:
     executable = _nombre(proceso.exe)
     if executable == "vllm" or proceso.comm.lower() == "vllm":
         return True
-    is_python = executable.startswith("python")
+    is_python = Path(os.path.realpath(proceso.exe.removesuffix(" (deleted)"))).name.lower().startswith("python")
     is_vllm_module = any(token.startswith("vllm.") for token in argv)
     has_embedding_task = any(
         argv[index] == "--task" and argv[index + 1].lower() == "embed"
@@ -181,6 +229,8 @@ def _bloqueado_por_ancestro(proceso: Proceso, procesos: dict[int, Proceso]) -> b
 
 
 def _es_cli_agente(proceso: Proceso, procesos: dict[int, Proceso]) -> bool:
+    if _is_terminal_protected(proceso):
+        return False
     if _nombre(proceso.exe) not in CLI_AGENTES and proceso.comm.lower() not in CLI_AGENTES:
         return False
     if _bloqueado_por_ancestro(proceso, procesos):
@@ -204,7 +254,11 @@ def _tiene_marca_pty(proc_dir: Path, pid: int) -> bool:
 def _es_raiz_pty(
     proceso: Proceso, procesos: dict[int, Proceso], proc_dir: Path
 ) -> bool:
-    if proceso.tty == 0 or _bloqueado_por_ancestro(proceso, procesos):
+    if (
+        proceso.tty == 0
+        or _is_terminal_protected(proceso)
+        or _bloqueado_por_ancestro(proceso, procesos)
+    ):
         return False
     if any(_es_cli_agente(parent, procesos) for parent in _ancestros(proceso, procesos)):
         return True
@@ -219,11 +273,13 @@ def _raiz_permitida(
     procesos: dict[int, Proceso],
     proc_dir: Path,
 ) -> tuple[int, str, int] | None:
+    if _is_terminal_protected(proceso):
+        return None
     camino = [proceso, *_ancestros(proceso, procesos)]
     for candidato in camino:
         if _bloqueado_por_ancestro(candidato, procesos):
             continue
-        if _es_heavy_job(candidato):
+        if not _is_terminal_protected(candidato) and _es_heavy_job(candidato):
             return candidato.pid, "heavy_job", candidato.inicio
     for candidato in camino:
         if _es_raiz_pty(candidato, procesos, proc_dir):
@@ -276,6 +332,9 @@ def _arbol_seguro(
         if _es_protegido(proceso, self_pid):
             if _nombre(proceso.exe) in NOMBRES_TRANSPARENTES or proceso.comm.lower() in NOMBRES_TRANSPARENTES:
                 pending.extend(children.get(pid, []))
+            continue
+        if _is_terminal_protected(proceso):
+            pending.extend(children.get(pid, []))
             continue
         if pid != root_pid and _bloqueado_por_ancestro(proceso, procesos):
             continue
@@ -389,6 +448,7 @@ class ReguladorTermico:
         self.clock = clock or time.time
         self.paused: list[dict] = []
         self.last_resume_at = float("-inf")
+        self.telemetry_missing_since: float | None = None
         self._cargar_estado()
 
     def _cargar_estado(self) -> None:
@@ -412,6 +472,13 @@ class ReguladorTermico:
             self.last_resume_at = float("-inf") if value is None else float(value)
         except (TypeError, ValueError):
             self.last_resume_at = float("-inf")
+        try:
+            value = data.get("thermal_telemetry_missing_since")
+            self.telemetry_missing_since = None if value is None else float(value)
+            if self.telemetry_missing_since is not None and not math.isfinite(self.telemetry_missing_since):
+                self.telemetry_missing_since = None
+        except (TypeError, ValueError):
+            self.telemetry_missing_since = None
 
     def _boot_id(self) -> str | None:
         try:
@@ -425,6 +492,7 @@ class ReguladorTermico:
             "version": 1,
             "boot_id": self._boot_id(),
             "ultimo_resume_at": self.last_resume_at if math.isfinite(self.last_resume_at) else None,
+            "thermal_telemetry_missing_since": self.telemetry_missing_since,
             "pausados": self.paused,
         }
         temporary = self.state_path.with_suffix(self.state_path.suffix + ".tmp")
@@ -635,7 +703,7 @@ class ReguladorTermico:
                 except OSError:
                     completos = False
                 continue
-            if record.get("estado") not in {"pausado", "intento"} or process.estado not in {"T", "t"}:
+            if record.get("estado") not in {"pausado", "intento"}:
                 tree["procesos"].pop(pid_text, None)
                 try:
                     self._guardar_estado()
@@ -708,6 +776,21 @@ class ReguladorTermico:
     def tick(self, *, dry_run: bool = False) -> dict:
         now = self.clock()
         thermal = _leer_estado_termico(self.thermal_state_path, now)
+        if thermal is None:
+            if self.telemetry_missing_since is None:
+                self.telemetry_missing_since = now
+                try:
+                    self._guardar_estado()
+                except OSError as error:
+                    print(f"thermal_governor: could not save missing telemetry state: {error}", file=sys.stderr)
+            elif now - self.telemetry_missing_since > MISSING_TELEMETRY_LIMIT_SECONDS and self.paused:
+                self.recover()
+        elif self.telemetry_missing_since is not None:
+            self.telemetry_missing_since = None
+            try:
+                self._guardar_estado()
+            except OSError as error:
+                print(f"thermal_governor: could not save telemetry recovery state: {error}", file=sys.stderr)
         processes = _leer_procesos(self.proc_dir)
         rows = _leer_cpu_top(self.telemetry_path, now) or []
         candidates = self._raices_candidatas(processes, rows)
@@ -726,7 +809,11 @@ class ReguladorTermico:
                 "pausaria": would_pause,
             }
         if thermal is None:
-            return {"estado": "sin_telemetria_fresca", "pausados": len(self.paused)}
+            return {
+                "estado": "sin_telemetria_fresca",
+                "pausados": len(self.paused),
+                "missing_for_seconds": None if self.telemetry_missing_since is None else max(0, now - self.telemetry_missing_since),
+            }
         if hot:
             if candidates:
                 candidate = candidates[0]
