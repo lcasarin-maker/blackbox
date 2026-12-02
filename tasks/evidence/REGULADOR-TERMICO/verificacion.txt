@@ -1,0 +1,16 @@
+$ PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_regulador_termico.py -q
+.............                                                            [100%]
+13 passed in 0.54s
+rc=0
+
+$ python3 ../../delfos/batfish/tools/atenea_control_negativo.py "$PWD" --guarda 'tools/regulador_termico.py:return bool(nombres & NOMBRES_PROTEGIDOS) or _es_retrieval(proceso) or _es_vllm_embed(proceso)' --reemplazo 'return False' --prueba 'PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_regulador_termico.py -k denies_protected_processes -q' --log ~/scratch/blackbox/regulador-termico/deny-final.log
+atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/regulador_termico.py sha256_mutado=a53f55e607f0d383855a388fa6ea9b7655bef74d20d2a1a99dc641db036fd2e6 log=~/scratch/blackbox/regulador-termico/deny-final.log
+
+$ python3 ../../delfos/batfish/tools/atenea_control_negativo.py "$PWD" --guarda 'tools/regulador_termico.py:process.inicio != record["start_time"]' --reemplazo 'False' --prueba 'PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_regulador_termico.py -k rechecks_pid_start_time -q' --log ~/scratch/blackbox/regulador-termico/pid-start-final.log
+atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/regulador_termico.py sha256_mutado=b465c62b55d5ba49477d37e8ce8cdb6bb156b4e106803d1c62edd8437cff1e22 log=~/scratch/blackbox/regulador-termico/pid-start-final.log
+
+$ python3 ../../delfos/batfish/tools/atenea_control_negativo.py "$PWD" --guarda 'tools/regulador_termico.py:snapshot = _leer_procesos(self.proc_dir)' --reemplazo 'snapshot = processes' --prueba 'PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_regulador_termico.py -k refreshes_ancestry -q' --log ~/scratch/blackbox/regulador-termico/resnapshot-final.log
+atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/regulador_termico.py sha256_mutado=b6bf3ccc8782024c85eea1f02c54d4cecfc7de5be838689489242472a233f066 log=~/scratch/blackbox/regulador-termico/resnapshot-final.log
+
+$ python3 ../../delfos/batfish/tools/atenea_control_negativo.py "$PWD" --guarda 'tools/regulador_termico.py:elif thermal["estado"] == "normal":' --reemplazo 'elif thermal["temp_c"] < 88:' --prueba 'PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_regulador_termico.py -k waits_for_blackbox_hysteresis -q' --log ~/scratch/blackbox/regulador-termico/hysteresis-final.log
+atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/regulador_termico.py sha256_mutado=94f6491d716cecdf39a85ea6ba10c57e4cec3d19def19c9e53589f633b10d06e log=~/scratch/blackbox/regulador-termico/hysteresis-final.log

@@ -1,0 +1,23 @@
+[Unit]
+Description=Regulador térmico de procesos de agentes de Blackbox
+Documentation=file:%h/projects/blackbox/docs/regulador-termico.md
+After=atom-gpu-telemetry.service
+Wants=atom-gpu-telemetry.service
+
+[Service]
+Type=simple
+WorkingDirectory=%h/projects/blackbox
+ExecStart=/usr/bin/python3 %h/projects/blackbox/tools/regulador_termico.py
+ExecStopPost=/usr/bin/python3 %h/projects/blackbox/tools/regulador_termico.py --recover
+Restart=always
+RestartSec=5s
+TimeoutStopSec=20s
+KillMode=mixed
+MemoryMax=128M
+CPUQuota=10%
+TasksMax=16
+Nice=19
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=default.target
