@@ -1,0 +1,67 @@
+$ PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_regulador_termico.py -q
+.......................                                                  [100%]
+23 passed in 0.14s
+rc=0
+
+$ PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_heavy_job.py -q
+.......                                                                  [100%]
+7 passed in 2.92s
+rc=0
+
+$ PYTHONDONTWRITEBYTECODE=1 python3 -B tools/inventario.py --check
+[inventario] HALLAZGOS: 0
+[inventario] OK: los dos inventarios describen el repo y la maquina.
+rc=0
+
+$ git -C ~/projects/delfos apply --check ~/scratch/delfos/thermal-quota/heavy-job-slice.patch
+rc=0
+
+$ python3 ~/scratch/blackbox/regulador-termico/verify_scope.py
+command: systemd-run --user --scope --slice=app-bb-trabajo.slice -p CPUQuota=400% -p MemoryMax=16G --quiet -- /opt/miniforge3/bin/python3 /run/user/1000/thermal-setsid-check.py
+rc: 0
+elapsed_seconds: 1.54
+child_pid_sid_cgroup:
+1977109 1977109 0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-bb.slice/app-bb-trabajo.slice/run-u43179.scope
+1977110 1977110 0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-bb.slice/app-bb-trabajo.slice/run-u43179.scope
+slice_cpu_stat_delta: {'usage_usec': 1539364, 'user_usec': 1535368, 'system_usec': 3995, 'nice_usec': 0, 'core_sched.force_idle_usec': 0, 'nr_periods': 16, 'nr_throttled': 15, 'throttled_usec': 1489139, 'nr_bursts': 0, 'burst_usec': 0}
+slice_cpu_quota: 1s
+The temporary unit was stopped and removed from /run/user/1000/systemd/user after the check.
+
+$ python3 ../../delfos/batfish/tools/atenea_control_negativo.py "$PWD" --guarda 'tools/regulador_termico.py:except BaseException:' --reemplazo 'except KeyboardInterrupt:' --prueba 'PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_regulador_termico.py -k exception_path_restores_full_quota -q' --log ~/scratch/blackbox/regulador-termico/mutant-exception-shutdown.log
+atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/regulador_termico.py sha256_mutado=30e57aba16679c703fc2ba291d24b8d345ff06d4b97115fc852b552fcbf932ae log=~/scratch/blackbox/regulador-termico/mutant-exception-shutdown.log
+
+$ python3 ../../delfos/batfish/tools/atenea_control_negativo.py "$PWD" --guarda 'tools/regulador_termico.py:signal.signal(signal.SIGINT, stop)' --reemplazo 'pass' --prueba 'PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_regulador_termico.py -k termination_signal_path_restores_full_quota -q' --log ~/scratch/blackbox/regulador-termico/mutant-sigint.log
+atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/regulador_termico.py sha256_mutado=3b27dbf87f6dc0c29df275a4c87412b3cf5fd5a16a3455699b9f876a58e26686 log=~/scratch/blackbox/regulador-termico/mutant-sigint.log
+
+$ python3 ../../delfos/batfish/tools/atenea_control_negativo.py "$PWD" --guarda 'tools/regulador_termico.py:CPU_QUOTA_STEPS = (400, 200, 100)' --reemplazo 'CPU_QUOTA_STEPS = (400, 200, 100, 0)' --prueba 'PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_regulador_termico.py -k quota_does_not_step_below_minimum -q' --log ~/scratch/blackbox/regulador-termico/mutant-min-quota.log
+atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/regulador_termico.py sha256_mutado=766ef1d341cccfb1e301ff278b02246e6dece2842e231f8cb58d8c82556421ef log=~/scratch/blackbox/regulador-termico/mutant-min-quota.log
+
+$ python3 ../../delfos/batfish/tools/atenea_control_negativo.py "$PWD" --guarda 'tools/regulador_termico.py:return 0 if governor.restore_full("recovery") else 1' --reemplazo 'return 0' --prueba 'PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_regulador_termico.py -k recover_cli_restores_full_quota -q' --log ~/scratch/blackbox/regulador-termico/mutant-recover-cli.log
+atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/regulador_termico.py sha256_mutado=4c5a88aa59f22adc95704e1b2041e5b6df8831798a0df7f1e09066be978e6439 log=~/scratch/blackbox/regulador-termico/mutant-recover-cli.log
+
+$ python3 ../../delfos/batfish/tools/atenea_control_negativo.py "$PWD" --guarda 'tools/regulador_termico.py:and bool(thermal["zonas_en_sostenida"])' --reemplazo 'and True' --prueba 'PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_regulador_termico.py -k hot_thermal_state_requires_sustained_zones -q' --log ~/scratch/blackbox/regulador-termico/mutant-sustained-zones.log
+atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/regulador_termico.py sha256_mutado=bd0d109f0143ea240bfad31392ae0836d1f4a7cec81a6fb56f4436a8744dc7e3 log=~/scratch/blackbox/regulador-termico/mutant-sustained-zones.log
+
+$ python3 ../../delfos/batfish/tools/atenea_control_negativo.py "$PWD" --guarda 'tools/regulador_termico.py:if thermal is None and missing_since is None:' --reemplazo 'if thermal is None:' --prueba 'PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_regulador_termico.py -k fresh_but_unusable_thermal_state_restores_full_quota -q' --log ~/scratch/blackbox/regulador-termico/mutant-unusable-state.log
+atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/regulador_termico.py sha256_mutado=b03ebf3b6e5461eeb3c7f610b4044db40dd9b5175ebdb4bfbb54f9eed0c54290 log=~/scratch/blackbox/regulador-termico/mutant-unusable-state.log
+
+$ python3 ../../delfos/batfish/tools/atenea_control_negativo.py "$PWD" --guarda 'tools/regulador_termico.py:if args.dry_run:' --reemplazo 'if args.dry_run and not args.recover:' --prueba 'PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_regulador_termico.py -k dry_run_recover_does_not_call_systemctl_or_write_log -q' --log ~/scratch/blackbox/regulador-termico/mutant-dry-run-recover.log
+atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/regulador_termico.py sha256_mutado=177055f2243544a47bbcdad387f0d10c9fe26bfdb0c6a8c198e2015ffb9c7f66 log=~/scratch/blackbox/regulador-termico/mutant-dry-run-recover.log
+
+$ python3 ../../delfos/batfish/tools/atenea_control_negativo.py "$PWD" --guarda 'tools/regulador_termico.py:if hot and self.current_quota > CPU_QUOTA_STEPS[-1]:' --reemplazo 'if hot and candidates and self.current_quota > CPU_QUOTA_STEPS[-1]:' --prueba 'PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_regulador_termico.py -k hot_thermal_state_steps_down_without_cpu_attribution -q' --log ~/scratch/blackbox/regulador-termico/mutant-no-attribution.log
+atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/regulador_termico.py sha256_mutado=c7b5b7d4786c925314281942a899fdcf53ab68b8a5682067aae5c77f390c6ada log=~/scratch/blackbox/regulador-termico/mutant-no-attribution.log
+
+$ python3 ../../delfos/batfish/tools/atenea_control_negativo.py "$PWD" --guarda 'tools/heavy_job.py:"--quiet"' --reemplazo '"--wait", "--quiet"' --prueba 'PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_heavy_job.py -k workload_is_started_inside_thermal_slice -q' --log ~/scratch/blackbox/regulador-termico/mutant-scope-wait.log
+atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/heavy_job.py sha256_mutado=9fcb458a986e6526804d5a6028738af03bba713e615c7b533d37f39c1c76811a log=~/scratch/blackbox/regulador-termico/mutant-scope-wait.log
+
+$ python3 ../../delfos/batfish/tools/atenea_control_negativo.py "$PWD" --guarda 'tools/heavy_job.py:"MemoryMax=16G"' --reemplazo '"MemoryMax=8G"' --prueba 'PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_heavy_job.py -k workload_is_started_inside_thermal_slice -q' --log ~/scratch/blackbox/regulador-termico/mutant-scope-memorymax.log
+atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/heavy_job.py sha256_mutado=aa743ad14836ad43d7af5948342ce06cada32e90b5f17cae4e2b9e54d8b1436c log=~/scratch/blackbox/regulador-termico/mutant-scope-memorymax.log
+
+$ python3 ../../delfos/batfish/tools/atenea_control_negativo.py "$PWD" --guarda 'tools/regulador_termico.py:self.telemetry_missing_since = None' --reemplazo 'pass' --prueba 'PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest -p no:cacheprovider tests/test_regulador_termico.py -k telemetry_missing_timer_resets_when_state_returns -q' --log ~/scratch/blackbox/regulador-termico/mutant-telemetry-timer-reset.log
+atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/regulador_termico.py sha256_mutado=87a8867a18c96ff2fd3ef24593743e42fc1ce4074bd3fec23acdc821bf888409 log=~/scratch/blackbox/regulador-termico/mutant-telemetry-timer-reset.log
+
+$ systemctl --user is-enabled bb-regulador-termico.service
+not-found (rc=4)
+
+$ systemctl --user is-active app-bb-trabajo.slice
+inactive (rc=3)

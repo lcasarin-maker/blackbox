@@ -1,0 +1,7 @@
+$ PYTHONDONTWRITEBYTECODE=1 python3 -B tools/regulador_termico.py --dry-run
+{"candidates": [], "mode": "dry-run", "reason": "hold", "slice": "app-bb-trabajo.slice", "temp_c": 79.1, "thermal_state": "normal", "would_set_cpu_quota_percent": null}
+rc=0
+
+$ PYTHONDONTWRITEBYTECODE=1 python3 -B tools/regulador_termico.py --dry-run --recover
+{"mode": "dry-run", "reason": "recovery", "slice": "app-bb-trabajo.slice", "would_set_cpu_quota_percent": 400}
+rc=0
