@@ -957,9 +957,22 @@ def test_calentamiento_ab_control_negativo_gpu_ocupada_o_pocas_corridas_es_could
 
 
 def test_calentamiento_main_ab_sale_2_sin_veredicto_y_0_con_el(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.setattr(r, "ocupantes", lambda: [])
     monkeypatch.setattr(r, "prueba", lambda calentamiento=0: {"estado": "INDETERMINADO", "motivo": "CARGA_NO_PUDO_CORRER: RuntimeError: x"})
     assert r.main(["--ab", "3"]) == 2
     assert json.loads(capsys.readouterr().out)["could_not_run"] == 6
     monkeypatch.setattr(r, "prueba", lambda calentamiento=0: {"estado": "SANO", "tflops": 77.0 + calentamiento / 100, "tflops_valido": True})
     assert r.main(["--ab", "3"]) == 0
     assert json.loads(capsys.readouterr().out)["veredicto"] == "SESGO_MEDIDO"
+
+
+def test_calentamiento_ab_gpu_ocupada_falla_sin_cargarla(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    llamadas: list[int] = []
+    monkeypatch.setattr(r, "ocupantes", lambda: [{"pid": 123, "nombre": "gpu-client", "mib": 256}])
+    monkeypatch.setattr(r, "prueba", lambda calentamiento=0: llamadas.append(calentamiento) or {"estado": "SANO", "tflops": 77.0, "tflops_valido": True})
+
+    assert r.main(["--ab", "5"]) == 2
+    salida = json.loads(capsys.readouterr().out)
+    assert salida["veredicto"].startswith("COULD_NOT_RUN: GPU occupied")
+    assert salida["could_not_run"] == 10 and "pid 123 (gpu-client, 256 MiB)" in salida["no_corrio"][0]["motivo"]
+    assert llamadas == []

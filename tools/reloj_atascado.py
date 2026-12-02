@@ -293,7 +293,17 @@ def ab(n: int, mide: Callable[..., dict[str, Any]] | None = None) -> dict[str, A
     los TFLOP/s con `tflops_valido: true` (GPU libre): toda corrida que no lo sea va a `no_corrio` y entonces el veredicto es
     COULD_NOT_RUN, nunca una cifra. Con todo valido: SESGO_MEDIDO si la diferencia de medianas supera el mayor rango
     (max - min) de los dos brazos, DENTRO_DE_LA_DISPERSION si no. Carga la GPU ~2n x 15 s."""
-    mide = prueba if mide is None else mide
+    if n < AB_MINIMO:
+        return {"n": n, "calentamiento_matmuls": CALENTAMIENTO_MATMULS, "could_not_run": 2 * n, "no_corrio": [],
+                "veredicto": f"COULD_NOT_RUN: n={n} < {AB_MINIMO}; sin dispersion medible"}
+    if mide is None:
+        ajenos = ocupantes()
+        if ajenos is None or ajenos:
+            motivo = SIN_CONSULTA if ajenos is None else f"GPU occupied before A/B started: {_lista(ajenos)}"
+            return {"n": n, "calentamiento_matmuls": CALENTAMIENTO_MATMULS, "could_not_run": 2 * n,
+                    "no_corrio": [{"corrida": 0, "brazo": "preflight", "estado": "INDETERMINADO", "motivo": motivo}],
+                    "veredicto": f"COULD_NOT_RUN: {motivo}"}
+        mide = prueba
     brazos: dict[str, list[float]] = {"sin": [], "con": []}
     no_corrio: list[dict[str, Any]] = []
     for i in range(n):

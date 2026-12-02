@@ -1,0 +1,59 @@
+=== CONTROL NEGATIVO ===
+timestamp: 2026-12-02T05:32:54+00:00
+veredicto: CUBIERTO
+rc_herramienta: 0
+rc_prueba: 1
+worktree: ~/orca/workspaces/blackbox/feature-reloj-prueba-calentamiento-01
+guarda: tools/reloj_atascado.py:if ajenos is None or ajenos:
+modo_mutacion: patron
+archivo_mutado: tools/reloj_atascado.py
+sha256_original: b1698d352f16ba47d95e78c5210195d755fd5ae09b86f31d26ef45a86191740f
+sha256_mutado: 56e953191ccaeb6b89fa65b332992830a151ac99feef4177836705a59bf189f1
+comando: python3 -m pytest -q tests/test_reloj_atascado.py -k calentamiento_ab_gpu_ocupada_falla_sin_cargarla
+compilacion: no_aplica
+--- stdout ---
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_____________ test_calentamiento_ab_gpu_ocupada_falla_sin_cargarla _____________
+tests/test_reloj_atascado.py:974: in test_calentamiento_ab_gpu_ocupada_falla_sin_cargarla
+    assert r.main(["--ab", "5"]) == 2
+E   AssertionError: assert 0 == 2
+E    +  where 0 = <function main at 0xfc472f82ab60>(['--ab', '5'])
+E    +    where <function main at 0xfc472f82ab60> = r.main
+----------------------------- Captured stdout call -----------------------------
+{
+ "n": 5,
+ "calentamiento_matmuls": 10,
+ "could_not_run": 0,
+ "no_corrio": [],
+ "sin": {
+  "tflops": [
+   77.0,
+   77.0,
+   77.0,
+   77.0,
+   77.0
+  ],
+  "mediana": 77.0,
+  "rango": 0.0
+ },
+ "con": {
+  "tflops": [
+   77.0,
+   77.0,
+   77.0,
+   77.0,
+   77.0
+  ],
+  "mediana": 77.0,
+  "rango": 0.0
+ },
+ "diferencia_medianas": 0.0,
+ "rango_mayor": 0.0,
+ "veredicto": "DENTRO_DE_LA_DISPERSION"
+}
+=========================== short test summary info ============================
+FAILED tests/test_reloj_atascado.py::test_calentamiento_ab_gpu_ocupada_falla_sin_cargarla
+1 failed, 83 deselected in 0.37s
+--- stderr ---
+=== FIN CONTROL NEGATIVO ===
