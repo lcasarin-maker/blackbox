@@ -1,0 +1,7 @@
+base: 6f012d6d1fceae7f99e6c50ff0e64b7b77a77300
+candidate: d2a1a07d4fd0afe6cc26fb2e8eeb04190baad74e
+$ python3 -m pytest -q tests/test_thermal_load_hysteresis.py tests/test_regulador_termico.py tests/test_accion_termica.py tests/test_aviso_termico.py tests/test_portero_efectos.py
+........................................................................ [ 68%]
+.................................                                        [100%]
+105 passed in 0.53s
+rc=0
