@@ -1376,8 +1376,9 @@ def _alarmas(zonas: list[dict], umbrales: dict, estado: dict, *,
 def _alarmas_sostenidas(zonas: list[dict], umbrales: dict, estado: dict) -> list[dict]:
     """Window-based thermal alarms and absolute-temperature alerts, per zone.
 
-    The window alarm is independent of the 88/80 C load state published by
-    `_estado_termico`; neither its window nor its threshold controls that state.
+    The 60-sample window also defines the published `sostenida` state. It does
+    not control the immediate 88/80 C `load_hot` hysteresis or current hot-zone
+    list published by `_estado_termico`.
 
     `temp_sostenida`: la ventana de las ultimas `SOSTENIDA_MUESTRAS` lecturas esta llena y al menos
     `SOSTENIDA_FRACCION` de ellas cae en la banda caliente (umbral menos `SOSTENIDA_BANDA_C`); una sola vez por
@@ -1458,9 +1459,9 @@ def _estado_termico(estado: dict, zonas: list[dict]) -> dict:
     `actualizado` es el latido: quien lea un archivo con latido viejo debe tratar el estado como DESCONOCIDO,
     no como `normal`.
 
-    The load state enters above 88 C and exits below 80 C. The zone list
-    contains current readings above 88 C and may be empty during hysteresis.
-    The window-based `temp_sostenida` alarm is independent of this state."""
+    The published `sostenida` state follows the 60-sample window alarm in
+    `_alarmas_sostenidas`. Separately, `load_hot` enters above 88 C and exits
+    below 80 C; its current hot-zone list can be empty during hysteresis."""
     st = estado.get("sostenida", {})
     sobre = sorted(n for n, s in st.items() if s["abs"])
     temps = {z["zona"]: z["temp_c"] for z in zonas if z.get("temp_c") is not None}
@@ -1473,7 +1474,8 @@ def _estado_termico(estado: dict, zonas: list[dict]) -> dict:
             active = False
     estado["load_hot"] = active
     sost = sorted(n for n, temp in temps.items() if temp > 88) if active else []
-    actual = "sobre_100" if sobre else ("sostenida" if active else "normal")
+    zonas_sostenidas = sorted(n for n, s in st.items() if s["activa"])
+    actual = "sobre_100" if sobre else ("sostenida" if zonas_sostenidas else "normal")
     if estado.get("termico_estado") != actual:
         estado["termico_estado"], estado["termico_desde"] = actual, _ahora()
     pico = max(temps.items(), key=lambda kv: kv[1]) if temps else (None, None)

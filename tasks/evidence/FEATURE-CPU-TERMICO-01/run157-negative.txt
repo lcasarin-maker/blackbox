@@ -1,0 +1,30 @@
+invocation: python3 ~/projects/delfos/tools/atenea_control_negativo.py "$PWD" --guarda 'tools/atom_gpu_telemetry.py:actual = "sobre_100" if sobre else ("sostenida" if zonas_sostenidas else "normal")' --reemplazo 'actual = "sobre_100" if sobre else ("sostenida" if active else "normal")' --prueba 'python3 -m pytest -q -p no:cacheprovider tests/test_thermal_load_hysteresis.py::test_single_hot_read_does_not_enter_sustained_state' --log ~/scratch/delfos/cola-3dias/run157-negative.log
+=== CONTROL NEGATIVO ===
+timestamp: 2026-12-03T09:27:32+00:00
+veredicto: CUBIERTO
+rc_herramienta: 0
+rc_prueba: 1
+worktree: ~/orca/workspaces/blackbox/yabby
+guarda: tools/atom_gpu_telemetry.py:actual = "sobre_100" if sobre else ("sostenida" if zonas_sostenidas else "normal")
+modo_mutacion: patron
+archivo_mutado: tools/atom_gpu_telemetry.py
+sha256_original: 2551e234d987887cb59d3d1cbde164ac31852ba75c6ae4d9926bfc9561f6aef5
+sha256_mutado: dff274d8833e134091de8a6ebda5dc8182924d3637e3f2c4340e6bb7cc5152f1
+comando: python3 -m pytest -q -p no:cacheprovider tests/test_thermal_load_hysteresis.py::test_single_hot_read_does_not_enter_sustained_state
+compilacion: no_aplica
+--- stdout ---
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_____________ test_single_hot_read_does_not_enter_sustained_state ______________
+tests/test_thermal_load_hysteresis.py:16: in test_single_hot_read_does_not_enter_sustained_state
+    assert result["estado"] == "normal"
+E   AssertionError: assert 'sostenida' == 'normal'
+E     
+E     - normal
+E     + sostenida
+=========================== short test summary info ============================
+FAILED tests/test_thermal_load_hysteresis.py::test_single_hot_read_does_not_enter_sustained_state
+1 failed in 0.06s
+--- stderr ---
+=== FIN CONTROL NEGATIVO ===
+tool_stdout: atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tools/atom_gpu_telemetry.py sha256_mutado=dff274d8833e134091de8a6ebda5dc8182924d3637e3f2c4340e6bb7cc5152f1 log=~/scratch/delfos/cola-3dias/run157-negative.log
