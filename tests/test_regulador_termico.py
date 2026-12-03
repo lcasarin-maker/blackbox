@@ -10,6 +10,7 @@ import subprocess
 import pytest
 
 from tools import regulador_termico as governor_module
+from tools import atom_gpu_telemetry as producer
 
 
 def _write_process(
@@ -473,3 +474,19 @@ def test_systemctl_failure_does_not_advance_the_quota_state(tmp_path):
     assert len(calls) == 1
     assert governor.current_quota == 400
     assert result["cpu_quota_percent"] == 400
+
+
+def test_producer_window_delays_governor_quota_step(tmp_path):
+    governor, _, thermal_path, _, calls, now = _scenario(tmp_path)
+    state = {}
+    zones = [{"zona": "thermal_zone0", "type": "acpitz", "temp_c": 90.0}]
+    thresholds = {"thermal_zone0": {"umbral_c": 94.8, "trip_c": 104.8}}
+    for index in range(producer.SOSTENIDA_MUESTRAS):
+        producer._alarmas_sostenidas(zones, thresholds, state)
+        payload = producer._estado_termico(state, zones)
+        payload["actualizado"] = datetime.fromtimestamp(now[0], timezone.utc).isoformat()
+        thermal_path.write_text(json.dumps(payload), encoding="utf-8")
+        governor.tick()
+        assert governor.current_quota == (200 if index == producer.SOSTENIDA_MUESTRAS - 1 else 400)
+        now[0] += 5
+    assert [call[-1] for call in calls] == ["CPUQuota=200%"]

@@ -19,6 +19,7 @@ def test_single_hot_read_does_not_enter_sustained_state():
 def test_load_state_hysteresis():
     state = {}
     assert _read(state, 88)["estado"] == "normal"
+    assert state["load_hot"] is False
     first_hot = _read(state, 90)
     assert first_hot["estado"] == "normal"
     assert first_hot["admite_carga"] is True
@@ -28,6 +29,9 @@ def test_load_state_hysteresis():
         sustained = _read(state, 90)
     assert sustained["estado"] == "sostenida"
     assert sustained["admite_carga"] is False
+
+    _read(state, 80)
+    assert state["load_hot"] is True
 
     cooling = _read(state, 85)
     assert cooling["estado"] == "sostenida"

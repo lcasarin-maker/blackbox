@@ -602,3 +602,5 @@ Luis decide congelar la carga pausable cuando una zona supera 88 °C y liberarla
 ## 2026-12-03 · `bb-estado-termico/2` conserva la ventana para declarar calor sostenido
 
 La clasificación `estado="sostenida"` vuelve a exigir una ventana llena de 60 muestras y una fracción caliente de al menos 80 %, compartiendo la activación por zona de `_alarmas_sostenidas`. `load_hot` y `zonas_en_sostenida` conservan su histéresis inmediata: entran sobre 88 °C y salen bajo 80 °C; durante la banda 80–88 °C la lista de zonas puede estar vacía. Por eso `aviso_termico.py`, `accion_termica.py` y el gate de carga que leen `estado` reaccionan después de que se llena la ventana, no ante el primer pico; la señal `load_hot` sigue describiendo el umbral inmediato.
+
+El paso inicial de cuota del regulador espera la ventana de 60 muestras (aproximadamente cinco minutos), salvo la vía de temperatura absoluta. Durante esa ventana, `_motivo_estado_termico` admite carga si el estado sigue normal; `presupuesto_termico` bloquea al alcanzar 94.8 °C.

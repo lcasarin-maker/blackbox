@@ -66,3 +66,5 @@ systemctl --user is-enabled bb-regulador-termico.service
 ```
 
 No detengas el slice mientras `list-units` o `systemd-cgls` muestren scopes activos dentro de `app-bb-trabajo.slice`; espera a que todos terminen para evitar interrumpir trabajos. Después de borrar el archivo de la unidad, `systemctl --user is-enabled bb-regulador-termico.service` responde `not-found` (código de salida 4), y `systemctl --user is-active app-bb-trabajo.slice` responde `inactive` (código 3). Los trabajos vuelven al comportamiento del slice padre `app.slice` al terminar.
+
+El paso inicial de cuota del regulador espera la ventana de 60 muestras (aproximadamente cinco minutos), salvo la vía de temperatura absoluta. Durante esa ventana, `_motivo_estado_termico` admite carga si el estado sigue normal; `presupuesto_termico` bloquea al alcanzar 94.8 °C.
