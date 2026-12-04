@@ -65,3 +65,13 @@ control negativo de esta ficha exigen el A/B real: con solo las pruebas la ficha
 - **Decidido:** dejar los comandos listos para ejecutarlos al cerrar la sesión de Orca.
 - **Motivo:** evitar matar la sesión actual de `orca-ide` mientras se trabaja; se ejecuta en el próximo cierre/reinicio.
 - **Descartado:** posponer sin fecha conservando el uptime actual sin probar `netconsole`, `watchdog` ni `bb reloj --ab 3`.
+
+## Revisión ciega 2026-12-03: pendientes al integrar el PR #9
+
+Corregir antes de cerrar esta ficha (el A/B `bb reloj --ab 5` con GPU libre sigue sin correr):
+
+- `close_check`: depende de la línea marcador `ab_calentamiento_medido` en `ab.txt`; debe validar el veredicto del JSON
+  (`SESGO_MEDIDO` o `DENTRO_DE_LA_DISPERSION`, sin `COULD_NOT_RUN`).
+- `tools/reloj_atascado.py`, `ab()`: el segundo `if n < AB_MINIMO` es inalcanzable.
+- `ab()` con `n < 0` devuelve un `could_not_run` negativo.
+- Falta prueba del preflight con `ocupantes()` igual a `None`.
