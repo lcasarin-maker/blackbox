@@ -1,0 +1,18 @@
+A/B status: COULD_NOT_RUN; no CUDA work ran.
+Initial GPU snapshot: rustdesk PID 1186794 (342 MiB) and orca-ide PID 1196955 (735 MiB) shared the GPU. At preflight time rustdesk still had 342 MiB allocated; orca-ide had released its allocation.
+$ PATH=bin:$PATH bb reloj --ab 5
+{
+ "n": 5,
+ "calentamiento_matmuls": 10,
+ "could_not_run": 10,
+ "no_corrio": [
+  {
+   "corrida": 0,
+   "brazo": "preflight",
+   "estado": "INDETERMINADO",
+   "motivo": "GPU occupied before A/B started: pid 1186794 (rustdesk, 342 MiB)"
+  }
+ ],
+ "veredicto": "COULD_NOT_RUN: GPU occupied before A/B started: pid 1186794 (rustdesk, 342 MiB)"
+}
+rc=2
