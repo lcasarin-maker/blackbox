@@ -1,0 +1,9 @@
+[Unit]
+Description=CPU-limited app slice for background worker workloads
+
+[Slice]
+CPUAccounting=yes
+CPUQuota=400%
+
+[Install]
+WantedBy=default.target

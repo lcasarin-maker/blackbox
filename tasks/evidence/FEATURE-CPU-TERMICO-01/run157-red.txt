@@ -1,0 +1,15 @@
+command: python3 -m pytest -q -p no:cacheprovider tests/test_thermal_load_hysteresis.py::test_single_hot_read_does_not_enter_sustained_state
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_____________ test_single_hot_read_does_not_enter_sustained_state ______________
+tests/test_thermal_load_hysteresis.py:16: in test_single_hot_read_does_not_enter_sustained_state
+    assert result["estado"] == "normal"
+E   AssertionError: assert 'sostenida' == 'normal'
+E     
+E     - normal
+E     + sostenida
+=========================== short test summary info ============================
+FAILED tests/test_thermal_load_hysteresis.py::test_single_hot_read_does_not_enter_sustained_state
+1 failed in 0.07s
+
+rc=1

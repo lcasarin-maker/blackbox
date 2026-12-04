@@ -1376,18 +1376,17 @@ def _alarmas(zonas: list[dict], umbrales: dict, estado: dict, *,
 def _alarmas_sostenidas(zonas: list[dict], umbrales: dict, estado: dict) -> list[dict]:
     """Window-based thermal alarms and absolute-temperature alerts, per zone.
 
-    The window alarm is independent of the 88/80 C load state published by
-    `_estado_termico`; neither its window nor its threshold controls that state.
+    The 60-sample window also defines the published `sostenida` state. It does
+    not control the immediate 88/80 C `load_hot` hysteresis or current hot-zone
+    list published by `_estado_termico`.
 
-    `temp_sostenida`: la ventana de las ultimas `SOSTENIDA_MUESTRAS` lecturas esta llena y al menos
-    `SOSTENIDA_FRACCION` de ellas cae en la banda caliente (umbral menos `SOSTENIDA_BANDA_C`); una sola vez por
-    episodio, y `temp_sostenida_fin` cuando la fraccion baja de `SOSTENIDA_FIN_FRACCION`. La banda es ancha
-    porque el sensor real oscila varios grados por debajo del umbral aun estando caliente de forma sostenida.
-
-    `temp_sobre_100`: la zona cruza `ALERTA_ABSOLUTA_C`, una vez hasta que baja `ALERTA_ABSOLUTA_HISTERESIS_C`.
-
-    Una ventana que no esta llena NO declara nada: tras reiniciar el servicio hacen falta 5 min de muestras
-    antes de poder decir que el calor se sostiene (el estado vive en memoria y no se persiste)."""
+    `temp_sostenida` fires once per episode when the last 60 samples fill
+    the window and the hot fraction reaches `SOSTENIDA_FRACCION`; its end
+    event fires below `SOSTENIDA_FIN_FRACCION`. The wide band accounts for
+    sensor oscillation below the threshold. `temp_sobre_100` fires once per
+    absolute threshold crossing until the hysteresis threshold is crossed.
+    After restart an empty window needs approximately five minutes to fill.
+    """
     eventos = []
     st = estado.setdefault("sostenida", {})
     for z in zonas:
@@ -1453,14 +1452,13 @@ _process_cpu_previous = None
 
 
 def _estado_termico(estado: dict, zonas: list[dict]) -> dict:
-    """Foto del estado termico actual: `normal`, `sostenida` o `sobre_100`, y desde cuando. La leen el vigilante
-    de avisos (`tools/aviso_termico.py`) y cualquiera que necesite saberlo sin recorrer un jsonl de 150 MB.
-    `actualizado` es el latido: quien lea un archivo con latido viejo debe tratar el estado como DESCONOCIDO,
-    no como `normal`.
+    """Publish the current thermal state and its heartbeat.
 
-    The load state enters above 88 C and exits below 80 C. The zone list
-    contains current readings above 88 C and may be empty during hysteresis.
-    The window-based `temp_sostenida` alarm is independent of this state."""
+    A stale heartbeat must be treated as unknown. The published `sostenida`
+    state follows the 60-sample window alarm in `_alarmas_sostenidas`.
+    Separately, `load_hot` enters above 88 C and exits below 80 C; its
+    current hot-zone list can be empty during hysteresis.
+    """
     st = estado.get("sostenida", {})
     sobre = sorted(n for n, s in st.items() if s["abs"])
     temps = {z["zona"]: z["temp_c"] for z in zonas if z.get("temp_c") is not None}
@@ -1473,7 +1471,8 @@ def _estado_termico(estado: dict, zonas: list[dict]) -> dict:
             active = False
     estado["load_hot"] = active
     sost = sorted(n for n, temp in temps.items() if temp > 88) if active else []
-    actual = "sobre_100" if sobre else ("sostenida" if active else "normal")
+    zonas_sostenidas = sorted(n for n, s in st.items() if s["activa"])
+    actual = "sobre_100" if sobre else ("sostenida" if zonas_sostenidas else "normal")
     if estado.get("termico_estado") != actual:
         estado["termico_estado"], estado["termico_desde"] = actual, _ahora()
     pico = max(temps.items(), key=lambda kv: kv[1]) if temps else (None, None)

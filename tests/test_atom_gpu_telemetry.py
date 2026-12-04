@@ -1487,7 +1487,7 @@ def test_muestrear_agrega_los_eventos_nuevos_pero_mitigar_solo_recibe_las_alarma
 
 
 def test_destino_del_aviso_el_sampler_publica_el_estado_y_el_vigilante_lo_convierte_en_aviso(thermal, gpu_ok):
-    """De punta a punta: calor sostenido en el sampler -> `estado_termico.json` -> el aviso que ve el usuario."""
+    """The published sustained state reaches the thermal notifier after its window fills."""
     from datetime import datetime, timezone
 
     from tools import aviso_termico as av
@@ -1498,7 +1498,8 @@ def test_destino_del_aviso_el_sampler_publica_el_estado_y_el_vigilante_lo_convie
     for _ in range(agt.SOSTENIDA_MUESTRAS - 1):
         agt.muestrear(umbrales, estado, escribir=True)
     antes = json.loads(agt.ESTADO_TERMICO_PATH.read_text(encoding="utf-8"))
-    assert antes["estado"] == "sostenida"  # load control reacts immediately above 88 C
+    assert antes["estado"] == "normal"
+    assert antes["zonas_en_sostenida"]
     agt.muestrear(umbrales, estado, escribir=True)
     dato = json.loads(agt.ESTADO_TERMICO_PATH.read_text(encoding="utf-8"))
     assert dato["esquema"] == "bb-estado-termico/2" and dato["estado"] == "sostenida" and dato["zona_mas_caliente"].startswith("thermal_zone")

@@ -1,0 +1,25 @@
+=== CONTROL NEGATIVO ===
+timestamp: 2026-12-03T09:33:16+00:00
+veredicto: CUBIERTO
+rc_herramienta: 0
+rc_prueba: 1
+worktree: ~/orca/workspaces/blackbox/yabby
+guarda: tools/atom_gpu_telemetry.py:elif peak < 80:
+modo_mutacion: patron
+archivo_mutado: tools/atom_gpu_telemetry.py
+sha256_original: bfb964c6694f1d3647f05750df53805d51f9f41379d83bb6a69b4c105c31dcff
+sha256_mutado: 6a2488df572eadb470229cf849530d276f019aa1987816074daa5e43b93fa3d6
+comando: python3 -m pytest -q tests/test_thermal_load_hysteresis.py
+compilacion: no_aplica
+--- stdout ---
+.F.                                                                      [100%]
+=================================== FAILURES ===================================
+__________________________ test_load_state_hysteresis __________________________
+tests/test_thermal_load_hysteresis.py:34: in test_load_state_hysteresis
+    assert state["load_hot"] is True
+E   assert False is True
+=========================== short test summary info ============================
+FAILED tests/test_thermal_load_hysteresis.py::test_load_state_hysteresis - as...
+1 failed, 2 passed in 0.08s
+--- stderr ---
+=== FIN CONTROL NEGATIVO ===
