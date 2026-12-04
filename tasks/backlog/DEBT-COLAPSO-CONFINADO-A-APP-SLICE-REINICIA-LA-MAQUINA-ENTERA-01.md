@@ -67,3 +67,8 @@ Cada una exige una prueba con control negativo antes de tocar el watchdog, porqu
 - **Por que:** sin alivio, `actuar` solo retrasa el reinicio (el escalon de `bb-usable` mato 3 procesos de 0.4 GiB sin bajar el PSI) y 1200 s (`CONFINADO_MAX_S`) no esta medido.
 - **Descarta:** pasar a `actuar` ya (hasta 20 min de maquina inservible en vez de 6 si el atasco no se resuelve solo); cerrar como no se hara (cada atasco de `app.slice` reinicia la maquina con el motor dentro).
 - **Efecto en esta ficha:** su `close_check` exige `"atasco_confinado": "actuar"` y por eso sigue fallando; queda bloqueada por las dos fichas de arriba.
+
+## Voto de Luis 2026-12-01 (segunda ola de votos): mantener `observar`
+
+- **Decidido:** `atasco_confinado` se mantiene en `observar` en `~/.local/share/blackbox/interruptores.json` hasta que Luis regrese.
+- **Efecto en la cola:** se conserva el bloqueo de operador (`OPERADOR`) hasta que Luis vuelva y autorice el cambio de modo; su `close_check` sigue exigiendo `"atasco_confinado": "actuar"`.
