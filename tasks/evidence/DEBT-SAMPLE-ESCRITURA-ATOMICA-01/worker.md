@@ -21,4 +21,6 @@ size_bytes atomic_ms direct_ms guard_ms repetitions
 
 La medición no establece un máximo bajo presión, un tamaño representativo del corpus ni el costo en el sistema de archivos operativo. No acredita margen frente al plazo de 45 segundos de la unidad.
 
-No se comprobó la suite completa de `tests/test_bb_bash.py`, ni la operación real, ni el comportamiento ante interrupción de máquina o pérdida de energía. Falta revisión independiente y validación de coste antes de integración; no se realizó despliegue.
+Interrupción sintética: el arnés `2026-12-11-sample-atomic/interruption.py` detuvo con SIGKILL únicamente al grupo del escritor, después de completar el temporal y antes de ejecutar el reemplazo. Resultado literal: `kill_rc=-9 previous_preserved=True pending_files=1 retry_rc=0 retry_ok=True`. El siguiente intento publicó correctamente, pero quedó un temporal huérfano. Cortes repetidos pueden acumular espacio; falta resolver ese límite antes de integrar. El ensayo no simula pérdida de energía ni demuestra durabilidad.
+
+No se comprobó la suite completa de `tests/test_bb_bash.py`, ni la operación real, ni la interrupción de máquina o pérdida de energía. Falta revisión independiente y validación de coste antes de integración; no se realizó despliegue.
