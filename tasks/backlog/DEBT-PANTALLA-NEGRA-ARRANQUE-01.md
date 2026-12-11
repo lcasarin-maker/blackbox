@@ -39,6 +39,20 @@ cubre la carrera de gdm) y dejar la Spark sin escritorio local (pierde la pantal
    `~/data/blackbox/pantalla-negra/arranques.txt` una línea por arranque con `kernel=`, `monitor=`,
    `simpledrm=`, `resultado=`.
 
+## Ronda 3: sacar el instalador de `enable-privileged.sh` (voto de Luis, 2026-12-11)
+
+El push de `788a1d7c` lo rechaza la compuerta `clock-gpu-ab-required` de Temis. La fila se activa con cualquier cambio a `enable-privileged.sh` y exige evidencia de la prueba física A/B del tope de reloj, que no existe (`verify()` devuelve `status: unknown`, `could_not_run: 1`). La fila `watchdog-runtime-required` también falla, pero es consultiva (DECISIONS.md, 2026-12-01) y no bloquea.
+
+Luis eligió mover la instalación y retirada del drop-in de GDM a un script propio y dejar `enable-privileged.sh` idéntico a `origin/master` (`53c006f9`). Descartados: `git push --no-verify` una vez (sienta precedente y el siguiente cambio a `enable-privileged.sh` choca igual), correr ahora la prueba A/B del reloj (horas con la GPU ocupada, choca con la prueba del kernel 1027) y dejar el commit sólo en local.
+
+Criterio de la ronda:
+- `git diff --quiet 53c006f9 HEAD -- enable-privileged.sh`.
+- El script nuevo instala y retira con la misma salida y los mismos archivos que hoy, incluido el mensaje `GDM NVIDIA DRM wait installed. It takes effect on the next GDM start.`
+- Las pruebas de `tests/test_config_entregable.py` apuntan al script nuevo y siguen fallando si se revierte cada corrección de la ronda 2.
+- La ficha actualiza los comandos de despliegue y retirada.
+- Lo ya instalado en el host no cambia.
+- `git push --dry-run` no lo ejecuta el ejecutor. El integrador comprueba que la compuerta no selecciona `clock-gpu-ab-required`.
+
 ## Límites
 
 - No tocar el kernel ni el driver: eso es de `FEATURE-PRUEBA-KERNEL-7-0-1027-UNA-VEZ-01`.
