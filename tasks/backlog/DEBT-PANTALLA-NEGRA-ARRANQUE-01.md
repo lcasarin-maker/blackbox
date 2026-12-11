@@ -8,7 +8,7 @@ severity: P2
 origin: asserted
 satd_family: UNCLASSIFIED_DEBT
 created: 2026-12-10
-close_check: {"cmd": "test -s ~/data/blackbox/pantalla-negra/arranques.txt && grep -q 'resultado=ESCRITORIO_OK' ~/data/blackbox/pantalla-negra/arranques.txt && grep -q 'monitor=apagado_al_encender' ~/data/blackbox/pantalla-negra/arranques.txt", "expect": "exit_zero", "porque": "Falla hoy (no existe el registro). Cierra cuando un arranque en frío con el monitor apagado al encender llega al escritorio con la corrección desplegada, registrado con el log de Xorg de ese arranque."}
+close_check: {"cmd": "test -s ~/data/blackbox/pantalla-negra/arranques.txt && grep -E ' monitor=apagado_al_encender simpledrm=[^ ]+ resultado=ESCRITORIO_OK espera=lista xorg=presente captura=' ~/data/blackbox/pantalla-negra/arranques.txt", "expect": "exit_zero", "porque": "Exige un renglón del mismo arranque en frío con el monitor apagado al encender, escritorio visible, nodo DRM listo y log de Xorg presente."}
 ---
 
 ## Decisión de Luis, 2026-12-10
@@ -76,7 +76,8 @@ La instalación imprime `GDM NVIDIA DRM wait installed. It takes effect on the n
 en `DropInPaths` y `/usr/local/bin/bb-wait-nvidia-drm.sh` en `ExecStartPre`. La espera busca un
 nodo DRM del controlador `nvidia`, cualquiera que sea su número, y registra `DRM_WAIT_READY`.
 Si pasan unos 15 segundos sin encontrarlo, registra `DRM_WAIT_TIMEOUT` y deja que GDM intente
-arrancar.
+arrancar. El prefijo `-` en `ExecStartPre` permite que GDM también arranque si el ejecutable
+de espera falta o falla.
 
 Repetir el arranque en frío con el monitor apagado al encender y capturar el resultado observado.
 Este comando busca un único arranque que cumpla las cuatro condiciones.

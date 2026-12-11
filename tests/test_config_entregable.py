@@ -13,7 +13,10 @@ esta ficha describe en `bb drift`, que reporta divergencias sin remedio.
 
 from __future__ import annotations
 
+import json
 import re
+import shlex
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -170,3 +173,53 @@ def test_omitting_an_install_reports_the_missing_source(dry_run, source):
     without_source = "\n".join(line for line in dry_run.splitlines()
                                if source not in INSTALL_SOURCE.findall(line))
     assert sin_camino(without_source) == {source}
+
+
+@pytest.mark.skipif(not shutil.which("systemd-run") or not shutil.which("systemctl"),
+                    reason="COULD_NOT_RUN: systemd tools unavailable")
+def test_gdm_main_command_runs_when_drm_wait_script_is_missing(tmp_path):
+    manager = subprocess.run(["systemctl", "--user", "show", "-p", "Version", "--value"],
+                             capture_output=True, text=True, timeout=10)
+    if manager.returncode != 0:
+        pytest.skip("COULD_NOT_RUN: user systemd manager unavailable")
+
+    drop_in = ADOPTADOS / "etc_systemd_system_gdm.service.d_90-blackbox-nvidia-drm.conf"
+    prestart = next(line for line in drop_in.read_text().splitlines() if line.startswith("ExecStartPre="))
+    with_missing_wait = prestart.replace("/usr/local/bin/bb-wait-nvidia-drm.sh", shlex.quote(str(tmp_path / "missing-wait")))
+    assert with_missing_wait != prestart
+    result = subprocess.run(
+        ["systemd-run", "--user", "--wait", "--quiet", "--pipe", "--collect",
+         "-p", with_missing_wait, "/bin/echo", "MAIN_RAN"],
+        capture_output=True, text=True, timeout=10,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.strip() == "MAIN_RAN"
+
+
+COMPLETE_BOOT = (
+    "boot_id=test kernel=test monitor=apagado_al_encender simpledrm=si "
+    "resultado=ESCRITORIO_OK espera=lista xorg=presente captura=test\n"
+)
+
+
+@pytest.mark.parametrize(("record_text", "expected"), [
+    (COMPLETE_BOOT, 0),
+    (COMPLETE_BOOT.replace("xorg=presente", "xorg=ausente"), 1),
+    (COMPLETE_BOOT.replace("espera=lista", "espera=agotada"), 1),
+    (COMPLETE_BOOT.replace("resultado=ESCRITORIO_OK", "resultado=PANTALLA_NEGRA")
+     + COMPLETE_BOOT.replace("monitor=apagado_al_encender", "monitor=encendido_al_encender"), 1),
+], ids=["complete", "without-xorg", "wait-timed-out", "separate-boots"])
+def test_gdm_close_check_requires_one_complete_boot(tmp_path, record_text, expected):
+    task = RAIZ / "tasks/backlog/DEBT-PANTALLA-NEGRA-ARRANQUE-01.md"
+    check = next(line.removeprefix("close_check: ") for line in task.read_text().splitlines()
+                 if line.startswith("close_check: "))
+    command = json.loads(check)["cmd"]
+    record = tmp_path / "arranques.txt"
+    record.write_text(record_text)
+    original_record = "~/data/blackbox/pantalla-negra/arranques.txt"
+    assert original_record in command
+    result = subprocess.run(
+        ["bash", "-c", command.replace(original_record, shlex.quote(str(record)))],
+        capture_output=True, text=True, timeout=10,
+    )
+    assert result.returncode == expected, result.stdout + result.stderr

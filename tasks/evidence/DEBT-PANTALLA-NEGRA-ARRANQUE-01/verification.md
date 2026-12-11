@@ -97,3 +97,38 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -q -p no:cacheprovider --basetemp="$
 2 failed, 1 passed in 5.18s
 1 passed in 3.90s
 ```
+
+## Correcciones tras la revisión
+
+```console
+$ PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -q -p no:cacheprovider --basetemp="$HOME/scratch/blackbox/2026-12-11-gdm-review/pytest-red" tests/test_config_entregable.py -k 'test_gdm_'
+4 failed, 1 passed, 10 deselected in 0.14s
+$ PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -q -p no:cacheprovider --basetemp="$HOME/scratch/blackbox/2026-12-11-gdm-review/pytest-green" tests/test_config_entregable.py
+15 passed in 0.22s
+```
+
+En rojo, la unidad transitoria del gestor de usuario devolvió 1 y dejó vacía su salida cuando
+faltó el ejecutable de espera. El criterio anterior devolvió 0 con Xorg ausente, espera agotada
+o coincidencias repartidas entre dos arranques. En verde, la unidad imprimió `MAIN_RAN` y el
+criterio rechazó los tres registros incompletos. La prueba de cierre también aceptó un renglón completo.
+
+```sh
+scratch="$HOME/scratch/blackbox/2026-12-11-gdm-review"
+candidate="$scratch/candidate"
+drop_in=adopted/system-config/etc_systemd_system_gdm.service.d_90-blackbox-nvidia-drm.conf
+ficha=tasks/backlog/DEBT-PANTALLA-NEGRA-ARRANQUE-01.md
+test_file=tests/test_config_entregable.py
+tool="$HOME/projects/delfos/tools/atenea_control_negativo.py"
+python3 "$tool" "$candidate" --guarda "$drop_in:ExecStartPre=-" --reemplazo 'ExecStartPre=' --prueba "python3 -m pytest -q -p no:cacheprovider $test_file::test_gdm_main_command_runs_when_drm_wait_script_is_missing" --log "$scratch/negative-h1.log"
+strict="grep -E ' monitor=apagado_al_encender simpledrm=[^ ]+ resultado=ESCRITORIO_OK espera=lista xorg=presente captura=' ~/data/blackbox/pantalla-negra/arranques.txt"
+loose="grep -q 'resultado=ESCRITORIO_OK' ~/data/blackbox/pantalla-negra/arranques.txt && grep -q 'monitor=apagado_al_encender' ~/data/blackbox/pantalla-negra/arranques.txt"
+python3 "$tool" "$candidate" --guarda "$ficha:$strict" --reemplazo "$loose" --prueba "python3 -m pytest -q -p no:cacheprovider $test_file::test_gdm_close_check_requires_one_complete_boot" --log "$scratch/negative-h2.log"
+```
+
+```text
+atenea_control_negativo verdict=PASS rc_prueba=1 archivo=adopted/system-config/etc_systemd_system_gdm.service.d_90-blackbox-nvidia-drm.conf sha256_mutado=d6dc470470e340218a87cabdae1f54163548aa06d79f9cc2b79fd2744e3dd67c log=~/scratch/blackbox/2026-12-11-gdm-review/negative-h1.log
+atenea_control_negativo verdict=PASS rc_prueba=1 archivo=tasks/backlog/DEBT-PANTALLA-NEGRA-ARRANQUE-01.md sha256_mutado=3bc55920c5685c1caae14415a18d3a991efa198612aa471bdb84a87d66de77c0 log=~/scratch/blackbox/2026-12-11-gdm-review/negative-h2.log
+```
+
+El `close_check` actualizado devolvió `close_check rc=1` contra el registro real. El arranque en
+frío sigue pendiente.
