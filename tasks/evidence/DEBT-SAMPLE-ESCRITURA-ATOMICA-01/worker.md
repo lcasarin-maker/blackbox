@@ -10,7 +10,7 @@ Para la vía `bb sample`, el arnés aislado ejecutó el comando real con límite
 
 El candidato conserva el modo del destino previo y aplica el umask al crear un archivo. La selección focal comprueba ambos casos. `cp --reflink=always` sobre archivos sintéticos del sistema de archivos del ensayo devolvió `Operation not supported` (`rc=1`): allí `--reflink=auto` recurre a copiar el archivo completo. El guardia también compara el prefijo leído.
 
-Medición local sintética, mediana de tres repeticiones por tamaño, con `python3 -B` y el arnés `2026-12-11-sample-atomic/benchmark.py`; el control comparativo es la escritura directa anterior:
+Medición local sintética de la versión anterior `6ec3d447`, mediana de tres repeticiones por tamaño, con `python3 -B` y el arnés `2026-12-11-sample-atomic/benchmark.py`; el control comparativo es la escritura directa anterior:
 
 ```text
 size_bytes atomic_ms direct_ms guard_ms repetitions
