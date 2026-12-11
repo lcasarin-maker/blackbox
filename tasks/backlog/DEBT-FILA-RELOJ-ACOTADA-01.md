@@ -8,7 +8,7 @@ severity: P2
 origin: decision
 satd_family: UNCLASSIFIED_DEBT
 created: 2026-12-11
-diferida_hasta: "después de la ronda de Aequitas"
+diferida_hasta: "al terminar la última ronda del plan de rondas"
 close_check: {"cmd": "python3 -m pytest -q -p no:cacheprovider tests/test_fila_reloj_acotada.py", "expect": "exit_zero", "porque": "Hoy no existe la prueba. Cierra cuando demuestra que un cambio a enable-privileged.sh fuera de la sección del reloj no selecciona la exigencia A/B y que un cambio dentro de esa sección sí la exige."}
 ---
 
@@ -30,7 +30,7 @@ lo dejaría pasar sin evidencia. Por eso el acotamiento no puede ser sólo quita
 
 ## Diferida (Luis, 2026-12-11)
 
-Es trabajo adicional al plan de rondas y se retoma después de la ronda de Aequitas. Mientras tanto, la parte de blackbox del renombre a llmlocal (aprobada, toca `enable-privileged.sh`) puede integrarse en local, pero no publicarse.
+Es trabajo adicional al plan de rondas y se retoma al terminar la última ronda del plan de rondas. Mientras tanto, la parte de blackbox del renombre a llmlocal (aprobada, toca `enable-privileged.sh`) puede integrarse en local, pero no publicarse.
 
 ## Trabajo
 
