@@ -385,7 +385,7 @@ disco.
 | `~/.config/systemd/user/ai-gpu-telemetry.service` | telemetria de GPU que `bb scan` LEE en vez de duplicar. |
 | `~/.config/systemd/user/ai-memory-monitor.service` | monitor de memoria cada 5 min que `bb scan` lee. |
 | `~/.config/systemd/user/ai-memory-monitor.timer` | su cadencia. |
-| `~/.config/systemd/user/ai-llmlocal.service` | corre `main.py` del gateway y levanta el contenedor `llmlocal` (antes `ai-nemotron.service`). |
+| `~/.config/systemd/user/ai-llmlocal.service` | corre `main.py` del gateway y levanta el contenedor `llmlocal`; sustituye a la unidad retirada del servidor local. |
 | `~/.config/systemd/user/ai-llmlocal-vigilante.service` | ejecuta `bin/bb-vigilante-motor`; sin esta unit el motor colgado (chat mudo, `/v1/models` en 200) no lo reinicia nadie. |
 | `~/.config/systemd/user/ai-llmlocal-vigilante.timer` | su cadencia: cada 2 min tras 5 min de arranque. |
 | `~/.config/systemd/user/atom-gpu-telemetry.service` | la telemetria termica de este repo (`tools/atom_gpu_telemetry.py`). |

@@ -13,7 +13,7 @@ close_check: {"cmd": "python3 -m pytest -q -p no:cacheprovider tests/test_atasco
 ---
 
 ## Hueco
-El 2026-10-16 a las 10:54:27 el watchdog de `bb-usable` (limite de 6 min) reinicio la maquina. El motor vLLM (`nemotron-server`) y todo lo demas cayeron con ella, y `bb` lo clasifico `COLAPSO_MEMORIA`. El atasco de memoria duraba 17 minutos (desde 10:37) y estaba **confinado a `app.slice`**: el motor y el sistema no tenian presion.
+El 2026-10-16 a las 10:54:27 el watchdog de `bb-usable` (limite de 6 min) reinicio la maquina. El motor vLLM (contenedor del servidor local, hoy `llmlocal`) y todo lo demas cayeron con ella, y `bb` lo clasifico `COLAPSO_MEMORIA`. El atasco de memoria duraba 17 minutos (desde 10:37) y estaba **confinado a `app.slice`**: el motor y el sistema no tenian presion.
 
 ## Medido (evidencia: `tasks/evidence/DEBT-COLAPSO-CONFINADO-A-APP-SLICE-REINICIA-LA-MAQUINA-ENTERA-01/evidencia.txt`)
 - Muestras de `bb sample` cada minuto, 10:37 a 10:55: `app.slice` con `memory.pressure full_avg10` de 25.8 a 56.0; `docker.slice` (el motor) y `system.slice` en 0.0 en TODAS. El PSI del host (`mem_full` 39 a 51) es el de `app.slice`.
