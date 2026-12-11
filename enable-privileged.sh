@@ -647,7 +647,7 @@ PYEOF
   echo "    sudo systemctl daemon-reload && sudo systemctl restart docker"
   echo
   echo "  CONTROL NEGATIVO -- despues del reinicio, comprueba el SUJETO, no el informe:"
-  echo "    cat /proc/\$(docker inspect -f '{{.State.Pid}}' nemotron-server)/cgroup"
+  echo "    cat /proc/\$(docker inspect -f '{{.State.Pid}}' llmlocal)/cgroup"
   echo "      espera:  0::/docker.slice/docker-<id>.scope    (NO system.slice)"
   echo "    cat /sys/fs/cgroup/docker.slice/memory.max"
   echo "      espera:  15032385536                          (NO 'max')"
@@ -676,7 +676,7 @@ echo "    Si dice 'max', el techo NO esta puesto por mucho que esto diga que si.
 echo
 echo "-- 10. linger: que un reinicio automatico no deje el stack caido --"
 echo "  Medido en el arranque del 2026-09-24 14:11:31 -- user@1000.service y"
-echo "  ai-nemotron.service arrancaron LOS DOS a las 18:33:07, cuando el dueno"
+echo "  ai-llmlocal.service arrancaron LOS DOS a las 18:33:07, cuando el dueno"
 echo "  entro al escritorio: 4 h 21 min 36 s sin stack de inferencia. Con"
 echo "  Linger=no y sin autologin en GDM, una unidad de usuario 'enabled' no"
 echo "  arranca en el boot: espera a una sesion."

@@ -9,7 +9,7 @@
 #   sudo bash tools/portero_docker_lab.sh down    # apaga y borra TODO lo que up creo
 #
 # POR QUE UN SEGUNDO DAEMON Y NO EL DE PRODUCCION. El dockerd de produccion
-# (pid de /run/docker.pid, socket /var/run/docker.sock) sirve nemotron-server,
+# (pid de /run/docker.pid, socket /var/run/docker.sock) sirve llmlocal,
 # proyecto-B-pg, librechat, mongo-librechat y proyecto-A-pg a otras sesiones.
 # Cambiarle el runtime exige reiniciarlo. Aqui todo es propio: socket, data-root,
 # exec-root, pidfile, daemon.json, containerd (con su socket, root y state), el

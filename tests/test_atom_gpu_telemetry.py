@@ -990,23 +990,23 @@ def test_mitigacion_no_reanuda_pid_con_identidad_reemplazada(monkeypatch):
 
 TEXTO_VLLM_METRICS = """# HELP vllm:num_requests_running Number of requests in model execution batches.
 # TYPE vllm:num_requests_running gauge
-vllm:num_requests_running{engine="0",model_name="nemotron-local"} 2.0
+vllm:num_requests_running{engine="0",model_name="llmlocal"} 2.0
 # HELP vllm:num_requests_waiting Number of requests waiting to be processed.
 # TYPE vllm:num_requests_waiting gauge
-vllm:num_requests_waiting{engine="0",model_name="nemotron-local"} 1.0
+vllm:num_requests_waiting{engine="0",model_name="llmlocal"} 1.0
 # HELP vllm:num_requests_waiting_by_reason Number of waiting requests by reason.
 # TYPE vllm:num_requests_waiting_by_reason gauge
-vllm:num_requests_waiting_by_reason{engine="0",model_name="nemotron-local",reason="capacity"} 1.0
-vllm:num_requests_waiting_by_reason{engine="0",model_name="nemotron-local",reason="deferred"} 0.0
+vllm:num_requests_waiting_by_reason{engine="0",model_name="llmlocal",reason="capacity"} 1.0
+vllm:num_requests_waiting_by_reason{engine="0",model_name="llmlocal",reason="deferred"} 0.0
 # HELP vllm:kv_cache_usage_perc KV-cache usage. 1 means 100 percent usage.
 # TYPE vllm:kv_cache_usage_perc gauge
-vllm:kv_cache_usage_perc{engine="0",model_name="nemotron-local"} 0.45
+vllm:kv_cache_usage_perc{engine="0",model_name="llmlocal"} 0.45
 # HELP vllm:num_preemptions_total Cumulative number of preemption from the engine.
 # TYPE vllm:num_preemptions_total counter
-vllm:num_preemptions_total{engine="0",model_name="nemotron-local"} 3.0
-vllm:prompt_tokens_total{engine="0",model_name="nemotron-local"} 1.6100115e+07
-vllm:prompt_tokens_cached_total{engine="0",model_name="nemotron-local"} 99.0
-vllm:generation_tokens_total{engine="0",model_name="nemotron-local"} 222767.0
+vllm:num_preemptions_total{engine="0",model_name="llmlocal"} 3.0
+vllm:prompt_tokens_total{engine="0",model_name="llmlocal"} 1.6100115e+07
+vllm:prompt_tokens_cached_total{engine="0",model_name="llmlocal"} 99.0
+vllm:generation_tokens_total{engine="0",model_name="llmlocal"} 222767.0
 """
 
 

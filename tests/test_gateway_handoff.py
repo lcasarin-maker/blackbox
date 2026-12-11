@@ -6,7 +6,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 GATEWAY = ROOT / "tools" / "gateway"
-ENTREGABLES = ("main.py", "ai-nemotron.service", "admission_check_wrapper.sh")
+ENTREGABLES = ("main.py", "ai-llmlocal.service", "admission_check_wrapper.sh")
 
 # Contrato de aceptacion de un trabajo aun no hecho (alcance D3 de
 # tasks/backlog/FEATURE-GATEWAY-VLLM-Y-RIESGOS-DE-MAQUINA-DESDE-CONSUMIDOR-01.md).
@@ -78,7 +78,7 @@ def test_fuente_de_configuracion_explicita_y_ausencia(tmp_path, monkeypatch, con
 
 
 def test_unit_parametrizada_y_sin_rutas_del_donante():
-    path = GATEWAY / "ai-nemotron.service"
+    path = GATEWAY / "ai-llmlocal.service"
     assert path.is_file(), "falta la unit recibida"
     text = path.read_text()
     assert "EnvironmentFile=%h/.config/blackbox/gateway.env" in text

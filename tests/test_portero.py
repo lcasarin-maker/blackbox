@@ -562,7 +562,7 @@ def test_contenedor_sin_tope_se_acota_con_el_reparto_medido():
 
 @pytest.mark.unit
 def test_contenedor_con_tope_propio_o_excluido_no_se_toca():
-    conts = [_ct("nemotron-server"), _ct("x", tope=75 * G)]
+    conts = [_ct("llmlocal"), _ct("x", tope=75 * G)]
     assert {a.tipo for a in po.decide_contenedores(conts, 14 * G)} == {"no_actua"}
 
 

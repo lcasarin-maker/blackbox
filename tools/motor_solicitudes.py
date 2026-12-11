@@ -325,7 +325,7 @@ def atender(d: Path, unidad: str, reloj=lambda: datetime.now(timezone.utc)) -> l
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="motor_solicitudes", description=(__doc__ or "").splitlines()[0])
     ap.add_argument("--dir", type=Path, default=None, help="default: $BLACKBOX_DATA/motor")
-    ap.add_argument("--unidad", default=os.environ.get("VIGILANTE_UNIDAD", "ai-nemotron.service"))
+    ap.add_argument("--unidad", default=os.environ.get("VIGILANTE_UNIDAD", "ai-llmlocal.service"))
     ap.add_argument("orden", choices=("atender", "ventana"),
                     help="atender: una vuelta del manejador; ventana: sale 0 e imprime la vigente, 1 si no hay")
     a = ap.parse_args(argv)

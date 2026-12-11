@@ -104,7 +104,7 @@ for id in $(docker ps -q 2>/dev/null); do
 done
 if [ "$CONTENEDOR" = 1 ]; then
     log "--- 5. contenedor efimero con tope (usa la imagen de vLLM, runtime nvidia, ~1 GiB de GPU)"
-    IMG=$(docker ps --format '{{.Image}}' --filter name=nemotron-server | head -1)
+    IMG=$(docker ps --format '{{.Image}}' --filter name=llmlocal | head -1)
     mkdir -p "$T/gate"; cp "$T/pide.py" "$T/gate/pide.py"
     ID=$(docker run -d --rm --name bb-dmem-ct --runtime=nvidia --entrypoint sh -v "$T/gate:/gate" "$IMG" -c \
          'while [ ! -e /gate/go ]; do sleep 0.2; done; python3 /gate/pide.py empty 1024 > /gate/out 2>&1')

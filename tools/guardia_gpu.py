@@ -7,7 +7,7 @@ guardia podia ver ni detener. Esta guardia mira MemAvailable cada segundo y, si 
 segundos seguidos, lee la GPU por contenedor (nvidia-smi -> cgroup -> docker) y DETIENE al mayor entre los que DECLARAN un
 `lanzado_por` (etiqueta `--label lanzado_por=...`), antes de que earlyoom llegue a su 10 %.
 
-Elegibilidad por etiqueta, por construccion: un contenedor sin `lanzado_por` (por ejemplo el motor de chat `nemotron-server`) NUNCA
+Elegibilidad por etiqueta, por construccion: un contenedor sin `lanzado_por` (por ejemplo el motor de chat `llmlocal`) NUNCA
 se detiene aqui; quien lanza un trabajo de GPU que puede morir lo declara. Un trabajo que no llega a `MIN_GPU_GIB` tampoco se toca
 (no es el que llena la memoria). Un solo paro por `ENFRIAMIENTO_S`.
 

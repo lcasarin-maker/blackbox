@@ -1,0 +1,14 @@
+[Unit]
+Description=Atlas local LLM gateway (engine/model driven by /srv/ai/gateway/active_engine.json — currently vLLM/nemotron-3.5-bolt served as llmlocal; unit name kept for continuity, see /srv/ai/gateway/README.md)
+
+[Service]
+ExecStartPre=-/usr/bin/docker rm -f llmlocal
+ExecStartPre=/srv/ai/gateway/admission_check_wrapper.sh /srv/ai/gateway/active_engine.json ai-llmlocal
+ExecStart=/usr/bin/python3 /srv/ai/gateway/main.py
+ExecStop=/usr/bin/docker stop -t 30 llmlocal
+Restart=on-failure
+RestartSec=15
+TimeoutStartSec=600
+
+[Install]
+WantedBy=default.target

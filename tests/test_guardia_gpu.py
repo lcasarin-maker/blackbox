@@ -16,13 +16,13 @@ def _cg(pid):
 def _run(cmd, **kw):
     if cmd[0] == "nvidia-smi":
         return SimpleNamespace(stdout="100, 80000\n101, 9577\n200, 35000\n300, 500\nbasura\n", returncode=0)
-    nombre = {CID: "/gpt-oss-runtime|sisifo-launch", CID2: "/nemotron-server|"}[cmd[-1]]
+    nombre = {CID: "/gpt-oss-runtime|sisifo-launch", CID2: "/llmlocal|"}[cmd[-1]]
     return SimpleNamespace(stdout=nombre + "\n", returncode=0)
 
 
 def test_contenedores_gpu_suma_por_contenedor_y_omite_lo_que_no_es_docker():
     cs = gg.contenedores_gpu(_run, _cg)
-    assert [c["nombre"] for c in cs] == ["gpt-oss-runtime", "nemotron-server"]  # mayor primero; el pid 300 (no docker) y la basura se omiten
+    assert [c["nombre"] for c in cs] == ["gpt-oss-runtime", "llmlocal"]  # mayor primero; el pid 300 (no docker) y la basura se omiten
     assert round(cs[0]["gib"], 2) == round((80000 + 9577) / 1024, 2) and cs[0]["lanzado_por"] == "sisifo-launch"
     assert cs[1]["lanzado_por"] == ""
 
@@ -36,7 +36,7 @@ def test_contenedores_gpu_sin_nvidia_smi_devuelve_vacio():
 
 def test_elige_exige_etiqueta_y_tamano():
     g = {"nombre": "a", "gib": 87.5, "lanzado_por": "sisifo"}
-    n = {"nombre": "nemotron-server", "gib": 34.0, "lanzado_por": ""}
+    n = {"nombre": "llmlocal", "gib": 34.0, "lanzado_por": ""}
     chico = {"nombre": "c", "gib": 2.0, "lanzado_por": "x"}
     assert gg.elige([n, g])["nombre"] == "a"  # el mayor ELEGIBLE aunque el de chat este antes en la lista
     assert gg.elige([n]) is None  # control: sin etiqueta nunca se elige, por grande que sea
@@ -63,7 +63,7 @@ def test_decide_respeta_el_enfriamiento():
 
 
 CONTS = [{"id": CID, "nombre": "gpt-oss-runtime", "gib": 87.5, "lanzado_por": "sisifo"},
-         {"id": CID2, "nombre": "nemotron-server", "gib": 34.0, "lanzado_por": ""}]
+         {"id": CID2, "nombre": "llmlocal", "gib": 34.0, "lanzado_por": ""}]
 
 
 def test_actuar_detiene_registra_y_avisa():

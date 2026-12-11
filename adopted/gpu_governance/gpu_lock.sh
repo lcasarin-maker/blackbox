@@ -1,6 +1,6 @@
 #!/bin/bash
 # Shared mutex for ad-hoc GPU-heavy scripts (Opción C, task #8/H6).
-# NOT wired into the production systemd services (ai-nemotron.service,
+# NOT wired into the production systemd services (ai-llmlocal.service,
 # ai-ollama.service) — those are meant to coexist concurrently, a lock held
 # for their whole lifetime would break that. This is for manual/experimental
 # work (bake-off candidates, fine-tuning runs, local_llm_worker.py-style
