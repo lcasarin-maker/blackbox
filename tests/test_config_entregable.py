@@ -13,6 +13,10 @@ esta ficha describe en `bb drift`, que reporta divergencias sin remedio.
 
 from __future__ import annotations
 
+import json
+import re
+import shlex
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -118,17 +122,12 @@ TIMEOUT_DRY_S = int(SEGUNDOS_DRY_RUN * 100)
 INSTALADOR = RAIZ / "enable-privileged.sh"
 ADOPTADOS = RAIZ / "adopted" / "system-config"
 DECLARADOS = RAIZ / "adopted" / "solo-registro.txt"
-MARCA = "[dry-run] cp adopted/system-config/"
+INSTALL_SOURCE = re.compile(r"\[dry-run\] (?:cp|install -D -m [0-7]{4}) adopted/system-config/(\S+)")
 
 
 def copiados(salida: str) -> set[str]:
     """Los ficheros que el dry-run dice que copiaria desde `adopted/`."""
-    nombres = set()
-    for linea in salida.splitlines():
-        i = linea.find(MARCA)
-        if i != -1:
-            nombres.add(linea[i + len(MARCA):].split()[0])
-    return nombres
+    return set(INSTALL_SOURCE.findall(salida))
 
 
 def sin_camino(salida: str) -> set[str]:
@@ -147,13 +146,14 @@ def sin_camino(salida: str) -> set[str]:
 
 @pytest.fixture(scope="module")
 def dry_run() -> str:
-    r = subprocess.run([str(INSTALADOR), "--dry-run"], capture_output=True,
-                       text=True, cwd=RAIZ, timeout=TIMEOUT_DRY_S)
-    assert r.returncode == 0, (
-        "el dry-run del instalador no llego a correr. Eso es COULD_NOT_RUN, no "
-        "un veredicto: un instrumento caido no prueba que el sujeto este "
-        f"limpio.\n{r.stdout}{r.stderr}")
-    return r.stdout
+    output = []
+    for options in ((), ("--gdm-nvidia-drm-only",)):
+        result = subprocess.run([str(INSTALADOR), "--dry-run", *options], capture_output=True,
+                                text=True, cwd=RAIZ, timeout=TIMEOUT_DRY_S)
+        assert result.returncode == 0, (
+            f"COULD_NOT_RUN: installer dry run failed for {options}.\n{result.stdout}{result.stderr}")
+        output.append(result.stdout)
+    return "\n".join(output)
 
 
 def test_el_instalador_COPIA_cada_adoptado_no_solo_lo_nombra(dry_run):
@@ -163,14 +163,63 @@ def test_el_instalador_COPIA_cada_adoptado_no_solo_lo_nombra(dry_run):
         f"adopted/solo-registro.txt: {sorted(faltan)}")
 
 
-def test_control_negativo_quitar_un_cp_lo_delata(dry_run):
-    """Sin esto, el de arriba pasaria con un lector que devolviera siempre todo.
+@pytest.mark.parametrize("source", [
+    "etc_sysctl.d_99-sysrq.conf",
+    "etc_systemd_system_gdm.service.d_90-blackbox-nvidia-drm.conf",
+    "usr_local_bin_bb-wait-nvidia-drm.sh",
+])
+def test_omitting_an_install_reports_the_missing_source(dry_run, source):
+    assert source in copiados(dry_run)
+    without_source = "\n".join(line for line in dry_run.splitlines()
+                               if source not in INSTALL_SOURCE.findall(line))
+    assert sin_camino(without_source) == {source}
 
-    Se le quita a la salida la linea que copia UN fichero y se comprueba que
-    sale ese y solo ese.
-    """
-    victima = "etc_sysctl.d_99-sysrq.conf"
-    assert victima in copiados(dry_run), "la victima elegida ya no se copia"
-    mutilada = "\n".join(l for l in dry_run.splitlines()
-                         if f"{MARCA}{victima}" not in l)
-    assert sin_camino(mutilada) == {victima}
+
+@pytest.mark.skipif(not shutil.which("systemd-run") or not shutil.which("systemctl"),
+                    reason="COULD_NOT_RUN: systemd tools unavailable")
+def test_gdm_main_command_runs_when_drm_wait_script_is_missing(tmp_path):
+    manager = subprocess.run(["systemctl", "--user", "show", "-p", "Version", "--value"],
+                             capture_output=True, text=True, timeout=10)
+    if manager.returncode != 0:
+        pytest.skip("COULD_NOT_RUN: user systemd manager unavailable")
+
+    drop_in = ADOPTADOS / "etc_systemd_system_gdm.service.d_90-blackbox-nvidia-drm.conf"
+    prestart = next(line for line in drop_in.read_text().splitlines() if line.startswith("ExecStartPre="))
+    with_missing_wait = prestart.replace("/usr/local/bin/bb-wait-nvidia-drm.sh", shlex.quote(str(tmp_path / "missing-wait")))
+    assert with_missing_wait != prestart
+    result = subprocess.run(
+        ["systemd-run", "--user", "--wait", "--quiet", "--pipe", "--collect",
+         "-p", with_missing_wait, "/bin/echo", "MAIN_RAN"],
+        capture_output=True, text=True, timeout=10,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.strip() == "MAIN_RAN"
+
+
+COMPLETE_BOOT = (
+    "boot_id=test kernel=test monitor=apagado_al_encender simpledrm=si "
+    "resultado=ESCRITORIO_OK espera=lista xorg=presente captura=test\n"
+)
+
+
+@pytest.mark.parametrize(("record_text", "expected"), [
+    (COMPLETE_BOOT, 0),
+    (COMPLETE_BOOT.replace("xorg=presente", "xorg=ausente"), 1),
+    (COMPLETE_BOOT.replace("espera=lista", "espera=agotada"), 1),
+    (COMPLETE_BOOT.replace("resultado=ESCRITORIO_OK", "resultado=PANTALLA_NEGRA")
+     + COMPLETE_BOOT.replace("monitor=apagado_al_encender", "monitor=encendido_al_encender"), 1),
+], ids=["complete", "without-xorg", "wait-timed-out", "separate-boots"])
+def test_gdm_close_check_requires_one_complete_boot(tmp_path, record_text, expected):
+    task = RAIZ / "tasks/backlog/DEBT-PANTALLA-NEGRA-ARRANQUE-01.md"
+    check = next(line.removeprefix("close_check: ") for line in task.read_text().splitlines()
+                 if line.startswith("close_check: "))
+    command = json.loads(check)["cmd"]
+    record = tmp_path / "arranques.txt"
+    record.write_text(record_text)
+    original_record = "~/data/blackbox/pantalla-negra/arranques.txt"
+    assert original_record in command
+    result = subprocess.run(
+        ["bash", "-c", command.replace(original_record, shlex.quote(str(record)))],
+        capture_output=True, text=True, timeout=10,
+    )
+    assert result.returncode == expected, result.stdout + result.stderr
