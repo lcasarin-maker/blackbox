@@ -36,6 +36,73 @@ import pytest
 BB = Path(__file__).resolve().parent.parent / "bin" / "bb"
 
 
+def test_escritura_atomica_preserves_previous_bytes_on_write_failure(tmp_path):
+    source = BB.read_text(encoding="utf-8")
+    start = source.index("atomic_sample_append() (")
+    end = source.index(') 9>"${1}.lock"', start) + len(') 9>"${1}.lock"')
+    function = source[start:end]
+    destination = tmp_path / "samples.jsonl"
+    original = b'{"old":true}\n'
+    destination.write_bytes(original)
+    destination.chmod(0o640)
+    command = function + '\nulimit -f 1\natomic_sample_append "$1" "$2"'
+    result = subprocess.run(
+        ["bash", "-c", command, "test", str(destination), '{"new":"' + "x" * 8192 + '"}'],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert destination.read_bytes() == original
+
+    result = subprocess.run(
+        ["bash", "-c", function + '\natomic_sample_append "$1" "$2"', "test", str(destination), '{"new":true}'],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+    assert result.returncode == 0
+    assert destination.read_bytes() == original + b'{"new":true}\n'
+    assert destination.stat().st_mode & 0o777 == 0o640
+
+    destination.unlink()
+    result = subprocess.run(
+        ["bash", "-c", function + '\numask 027\natomic_sample_append "$1" "$2"',
+         "test", str(destination), '{"new":true}'],
+        capture_output=True, check=False,
+    )
+    assert result.returncode == 0
+    assert destination.stat().st_mode & 0o777 == 0o640
+
+
+def test_escritura_atomica_serializes_writers_and_rejects_incomplete_file(tmp_path):
+    source = BB.read_text(encoding="utf-8")
+    start = source.index("atomic_sample_append() (")
+    end = source.index(') 9>"${1}.lock"', start) + len(') 9>"${1}.lock"')
+    function = source[start:end]
+    destination = tmp_path / "samples.jsonl"
+    command = function + '\natomic_sample_append "$1" "$2"'
+    writers = [
+        subprocess.Popen(
+            ["bash", "-c", command, "test", str(destination), json.dumps({"id": number})],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        )
+        for number in range(8)
+    ]
+    for writer in writers:
+        _, stderr = writer.communicate(timeout=10)
+        assert writer.returncode == 0, stderr
+    assert {json.loads(line)["id"] for line in destination.read_text().splitlines()} == set(range(8))
+
+    destination.write_bytes(b'{"partial":')
+    result = subprocess.run(
+        ["bash", "-c", command, "test", str(destination), '{"next":true}'],
+        capture_output=True, check=False,
+    )
+    assert result.returncode != 0
+    assert destination.read_bytes() == b'{"partial":'
+
+
 def correr(args, datos=None, extra_env=None, timeout=120):
     env = dict(os.environ)
     if datos is not None:

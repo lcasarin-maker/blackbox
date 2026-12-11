@@ -1,0 +1,24 @@
+# Escritura de muestras: candidato local
+
+Base: `d28d7874aba4b7d5593ed2dd54d6933ea7826d11`. La ficha permanece abierta y el candidato requiere revisión independiente.
+
+En un entorno sintético, la selección conjunta de las dos pruebas de escritura y las dos de continuidad del guardia produjo `4 passed in 0.37s` (`rc=0`). Incluye el bucle del guardia y el escritor, sin ejecutar servicios. El control que cambia la posición del guardia al final falla con `observed == []` (`1 failed`, `rc=1`).
+
+La suite `tests/test_bb_guardia_proceso.py`, ejecutada en bwrap con `/proc` sintético, red aislada, sin servicios y con directorio temporal propio, produjo `22 passed in 0.17s` (`rc=0`).
+
+Para la vía `bb sample`, el arnés aislado ejecutó el comando real con límite sintético de 1024 bytes por archivo y una muestra anterior de 511 bytes. El proceso terminó con `rc=1` por el límite; el archivo anterior conservó exactamente 511 bytes. El control con escritura directa también terminó `rc=1`, pero dejó 1024 bytes y una línea sin terminar. Los arneses, archivos y salidas literales de la repetición están en scratch privado `2026-12-11-sample-atomic/sample-failure*.log`.
+
+El candidato conserva el modo del destino previo y aplica el umask al crear un archivo. La selección focal comprueba ambos casos. `cp --reflink=always` sobre archivos sintéticos del sistema de archivos del ensayo devolvió `Operation not supported` (`rc=1`): allí `--reflink=auto` recurre a copiar el archivo completo. El guardia también compara el prefijo leído.
+
+Medición local sintética, mediana de tres repeticiones por tamaño, con `python3 -B` y el arnés `2026-12-11-sample-atomic/benchmark.py`; el control comparativo es la escritura directa anterior:
+
+```text
+size_bytes atomic_ms direct_ms guard_ms repetitions
+131072 9.777 1.035 0.070 3
+1048576 10.487 1.007 0.308 3
+4194304 12.338 1.645 0.442 3
+```
+
+La medición no establece un máximo bajo presión, un tamaño representativo del corpus ni el costo en el sistema de archivos operativo. No acredita margen frente al plazo de 45 segundos de la unidad.
+
+No se comprobó la suite completa de `tests/test_bb_bash.py`, ni la operación real, ni el comportamiento ante interrupción de máquina o pérdida de energía. Falta revisión independiente y validación de coste antes de integración; no se realizó despliegue.
