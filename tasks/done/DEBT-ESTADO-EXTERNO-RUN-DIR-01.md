@@ -3,7 +3,7 @@ id: DEBT-ESTADO-EXTERNO-RUN-DIR-01
 kind: debt
 domain: servicios
 title: "bb-estado-externo falla desde el 2026-12-08: /run/bb-estado-externo no existe tras reiniciar"
-status: open
+status: closed
 severity: P2
 origin: detected
 created: 2026-12-10
@@ -35,3 +35,11 @@ No uses `sudo`. Si la única vía requiere privilegios, detente y repórtalo con
 - `~/.config/systemd/user/bb-estado-externo.service` y `bb-estado-externo.timer`
 - lectores de `estado_externo.json` identificados en el paso 1
 - `tasks/evidence/DEBT-ESTADO-EXTERNO-RUN-DIR-01/`
+
+## Cierre (2026-12-11)
+
+Integrada en `main` con el merge `04cb32c5`. El close_check corrió tras integrar: la unidad quedó `inactive`, no `failed`, con `ExecMainStatus=0`, y el archivo existe en `/run/user/1000/bb-estado-externo/estado_externo.json`. La evidencia del ejecutor está en `tasks/evidence/DEBT-ESTADO-EXTERNO-RUN-DIR-01/README.md`.
+
+Residuales P2, anotados en Delfos `tasks/residuales/delfos.md`:
+- `bb_consulta` rechaza el `ts` en formato ISO;
+- `bb_testigo.py` publica un bloque de disco fijo.

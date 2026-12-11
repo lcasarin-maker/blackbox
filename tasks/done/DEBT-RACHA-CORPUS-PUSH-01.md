@@ -3,7 +3,7 @@ id: DEBT-RACHA-CORPUS-PUSH-01
 kind: debt
 domain: guardas
 title: "La guarda racha-corpus-local da COULD_NOT_RUN en el pre-push aunque el corpus existe"
-status: open
+status: closed
 severity: P2
 origin: detected
 created: 2026-12-11
@@ -30,3 +30,14 @@ Voto de Luis (2026-12-11): arreglar la guarda antes de subir los 5 commits de `D
 - `temis.json` (sólo la entrada `racha-corpus-local`)
 - `tasks/backlog/DEBT-RACHA-CORPUS-PUSH-01.md`
 - `tasks/evidence/DEBT-RACHA-CORPUS-PUSH-01/`
+
+## Cierre (2026-12-11)
+
+Integrada en `master` por fast-forward a `77f586ec`. La causa no estaba en la guarda: la línea 90 de `samples/2026-12-10.jsonl` quedó truncada a las 01:07, cuando el disco se llenó («No queda espacio en el dispositivo» en el journal). Se reparó sólo esa línea, con respaldo en `~/archive/blackbox-samples/`.
+
+Evidencia:
+- close_check: rc=2 en la base y rc=0 después;
+- controles negativos: el corpus vacío da rc=2 y el corte de 100 s da rc=1;
+- `git push --dry-run` pasa la guarda `racha-corpus-local`.
+
+El escritor no atómico de `bin/bb` sigue como residual en `DEBT-SAMPLE-ESCRITURA-ATOMICA-01`.
