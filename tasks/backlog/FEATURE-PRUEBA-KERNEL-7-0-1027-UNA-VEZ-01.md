@@ -48,3 +48,12 @@ probar). Antecedente: `DECISIONS.md` 2026-11-09 (plan escalonado hacia 7.0) y la
 
 - Si aparece Xid 13/154/119, Oops o corte duro: regreso inmediato y post en el hilo 387939.
 - No mezclar con Ubuntu 26.04 ni con otras actualizaciones.
+
+## Estado antes del apagado (2026-12-10)
+
+- Paso 1 hecho: 15 .deb en `~/archive/rollback-nvidia-580.178` (dpkg-repack).
+- Paso 2 hecho: driver 580.196.07, módulo 1027 7.0.0-1027.28~24.04.1, módulo 1025 `+1`; módulo 6.17 quitado.
+- GRUB: `saved_entry` = 7.0.0-1025 (respaldo con GPU), `next_entry` = 7.0.0-1027. `bb_punto_entry` sigue en
+  6.17 (arranca sin GPU; volver con los .deb del paso 1).
+- No correr `apt autoremove` durante la prueba: quitaría el módulo 1025 y `nvidia-firmware-580-580.178.04`.
+- Docker: `docker system prune -a` borró la imagen de nemotron; hay que volver a descargarla para la carga.
