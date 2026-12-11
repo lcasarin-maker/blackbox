@@ -62,3 +62,38 @@ python3 "$tool" "$scratch/candidate" --guarda 'adopted/system-config/usr_local_b
 atenea_control_negativo verdict=PASS rc_prueba=1 archivo=adopted/system-config/usr_local_bin_bb-wait-nvidia-drm.sh sha256_mutado=ae2c6b2a7b4e624e68ac39d1d62e36496f93023e2cf22f00ba2e424f997a8b4e log=~/scratch/blackbox/2026-12-10-gdm-wait/negative-driver.log
 atenea_control_negativo verdict=PASS rc_prueba=1 archivo=adopted/system-config/usr_local_bin_bb-wait-nvidia-drm.sh sha256_mutado=73dfdc4a50f83675cbab7efead3ab88a4dca03398b610c91296342921bbc89a5 log=~/scratch/blackbox/2026-12-10-gdm-wait/negative-node.log
 ```
+
+## Suite general de Blackbox
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 "$HOME/projects/delfos/tools/heavy_job.py" python3 -m pytest -q -p no:cacheprovider --basetemp="$HOME/scratch/blackbox/2026-12-10-gdm-wait/full-pytest"
+```
+
+```text
+FAILED tests/test_bb_bash.py::test_control_negativo_smi_dice_TIMEOUT_cuando_el_driver_se_cuelga
+FAILED tests/test_debt_registration_controls.py::test_debt_skip_test_demonio_al_dia_52
+FAILED tests/test_dmem_modulo_llave.py::test_la_unidad_de_la_guardia_pasa_systemd_analyze_verify
+3 failed, 4869 passed, 10 skipped, 3 deselected in 672.01s (0:11:12)
+```
+
+Código de salida 1. La ejecución empezó antes de alinear el nombre del ejecutable instalado.
+Tras ese ajuste se repitieron la validación del drop-in, la simulación de instalación y retirada,
+el inventario y las 10 pruebas del instalador.
+
+La ejecución aislada en la base `08785bc6` reprodujo dos fallos. La prueba del daemon marcó
+cuatro casos `COULD_NOT_RUN` por falta de acceso a `bb-usable.service`. La prueba de la unidad
+DMEM recibió un aviso de systemd sobre una unidad del host. La prueba de `nvidia-smi` con
+`KeyError: 'smi'` en la suite general pasó en una ejecución aislada tanto en la base como en
+el candidato.
+
+```sh
+# Run from the isolated checkout at 08785bc6.
+PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -q -p no:cacheprovider --basetemp="$HOME/scratch/blackbox/2026-12-10-gdm-wait/pytest-base" tests/test_bb_bash.py::test_control_negativo_smi_dice_TIMEOUT_cuando_el_driver_se_cuelga tests/test_debt_registration_controls.py::test_debt_skip_test_demonio_al_dia_52 tests/test_dmem_modulo_llave.py::test_la_unidad_de_la_guardia_pasa_systemd_analyze_verify
+# Run from the GDM worktree.
+PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -q -p no:cacheprovider --basetemp="$HOME/scratch/blackbox/2026-12-10-gdm-wait/pytest-smi" tests/test_bb_bash.py::test_control_negativo_smi_dice_TIMEOUT_cuando_el_driver_se_cuelga
+```
+
+```text
+2 failed, 1 passed in 5.18s
+1 passed in 3.90s
+```
