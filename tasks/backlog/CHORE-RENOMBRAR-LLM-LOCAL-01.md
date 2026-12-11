@@ -8,7 +8,7 @@ severity: P2
 origin: asserted
 satd_family: UNCLASSIFIED_DEBT
 created: 2026-12-11
-close_check: {"cmd": "! grep -rIl --exclude-dir=.git -e nemotron-local -e nemotron-server -e ai-nemotron ~/projects/delfos ~/projects/blackbox ~/projects/aequitax /srv/ai/gateway ~/.config/systemd/user 2>/dev/null | grep -vE '/(tasks/(done|archive)|evidence)/|\\.bak|/DECISIONS\\.md$|/decisions\\.d/|/docs/atenea/(politica-1\\.[0-9]+\\.[0-9]+/|ESFUERZOS-2026-11-23\\.md$|PRECIOS-MODELOS-2026-11-23\\.json$)|/CHORE-RENOMBRAR-LLM-LOCAL-01\\.md$' && curl -sf -m 5 localhost:8000/v1/models | grep -q '\"id\": *\"llmlocal\"'", "expect": "exit_zero", "porque": "Falla hoy: ~137 archivos citan los nombres viejos y el modelo se sirve como nemotron-local. Cierra cuando ningún consumidor vivo los cita y el gateway sirve llmlocal."}
+close_check: {"cmd": "! grep -rIl --exclude-dir=.git -e nemotron-local -e nemotron-server -e ai-nemotron ~/projects/delfos ~/projects/blackbox ~/projects/aequitax /srv/ai/gateway ~/.config/systemd/user 2>/dev/null | grep -vE '/(tasks/(done|archive)|evidence)/|\\.bak|/DECISIONS\\.md$|/decisions\\.d/|/docs/atenea/(politica-[0-9]+\\.[0-9]+\\.[0-9]+/politica-atenea\\.json$|politica-1\\.[0-9]+\\.[0-9]+/|ESFUERZOS-2026-11-23\\.md$|PRECIOS-MODELOS-2026-11-23\\.json$)|/CHORE-RENOMBRAR-LLM-LOCAL-01\\.md$' && curl -sf -m 5 localhost:8000/v1/models | grep -q '\"id\": *\"llmlocal\"'", "expect": "exit_zero", "porque": "Falla hoy: ~137 archivos citan los nombres viejos y el modelo se sirve como nemotron-local. Cierra cuando ningún consumidor vivo los cita y el gateway sirve llmlocal."}
 ---
 
 ## Decisión de Luis, 2026-12-11
@@ -44,6 +44,8 @@ Incluye `bb-canario-motor`, `admission_check_wrapper.sh`, `active_engine.json` y
 ## Ajuste del criterio, 2026-12-11
 
 El grep original no podía pasar nunca: cuenta registros históricos que la propia ficha manda conservar. Quedan fuera `DECISIONS.md`, `decisions.d/`, las políticas de Atenea 1.x (instantáneas versionadas con hash), las mediciones fechadas del 2026-11-23 y esta ficha. La política vigente `politica-2.0.0` sigue dentro: declara `nombre_servido` y es un consumidor vivo.
+
+Corrección del mismo día: el ejecutor comprobó que ningún código lee `nombre_servido` ni `alias_compat` en tiempo de ejecución, y que el JSON está fijado por huella (`POLITICA_CANONICA_SHA256` en `tools/compuerta_t3.py` y `tests/test_politica_inmutable.py`). Por eso el JSON de la política queda fuera del grep como registro versionado. Un anexo en `docs/atenea/politica-2.0.0/` declara `nombre_servido: llmlocal` sin alias, y la próxima versión de la política lo incorpora al JSON. Los consumidores vivos (`tools/atenea_recorrido.py:71`, pruebas) sí cambian.
 
 ## Límites
 
