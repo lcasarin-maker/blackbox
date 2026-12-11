@@ -1,0 +1,47 @@
+---
+id: CHORE-RENOMBRAR-LLM-LOCAL-01
+kind: task
+domain: GPU
+title: "Renombrar el LLM local a «llmlocal» (contenedor, servicio y nombre de modelo), sin alias"
+status: open
+severity: P2
+origin: asserted
+satd_family: UNCLASSIFIED_DEBT
+created: 2026-12-11
+close_check: {"cmd": "! grep -rIl --exclude-dir=.git -e nemotron-local -e nemotron-server -e ai-nemotron ~/projects/delfos ~/projects/blackbox ~/projects/aequitax /srv/ai/gateway ~/.config/systemd/user 2>/dev/null | grep -vE '/(tasks/(done|archive)|evidence)/|\\.bak' && curl -sf -m 5 localhost:8000/v1/models | grep -q '\"id\": *\"llmlocal\"'", "expect": "exit_zero", "porque": "Falla hoy: ~137 archivos citan los nombres viejos y el modelo se sirve como nemotron-local. Cierra cuando ningún consumidor vivo los cita y el gateway sirve llmlocal."}
+---
+
+## Decisión de Luis, 2026-12-11
+
+Todo a `llmlocal` de golpe, sin alias. Descartado: renombrar con alias `nemotron-local` durante la
+migración (era la opción recomendada) y renombrar sólo contenedor y servicio. Motivo: el modelo
+actual es Inkling (`/models/llm/inkling-2-mini-nvfp4`, desde 2026-11-20); «nemotron» es un nombre
+heredado.
+
+## Nombres
+
+| Hoy | Nuevo |
+|---|---|
+| contenedor `nemotron-server` | `llmlocal` |
+| `ai-nemotron.service` (+ `ai-nemotron-vigilante.{service,timer}`) | `ai-llmlocal.service` (+ `ai-llmlocal-vigilante.*`) |
+| `served_model_name` `nemotron-local` | `llmlocal` |
+
+## Consumidores (grep -rIl, 2026-12-11, sin fichas cerradas ni evidencia)
+
+`/srv/ai/gateway` 22, `aequitax/docs` 21, `blackbox/tests` 12, `delfos/docs` 10, `blackbox/tools` 9,
+`delfos/tools` 8, `delfos/tests` 8, `blackbox/adopted` 8, `delfos/tasks` 3, systemd de usuario 2.
+Incluye `bb-canario-motor`, `admission_check_wrapper.sh`, `active_engine.json` y `main.py` del gateway.
+
+## Trabajo
+
+1. Inventario exacto de consumidores por repo; cambiar todos en el mismo despliegue.
+2. Repos (delfos, blackbox, aequitax): una rama por repo, integradas juntas.
+3. `/srv/ai/gateway` y unidades systemd: versionadas en `adopted/`; los pasos con sudo los aplica Luis
+   con comandos exactos y salida esperada (respaldo previo de cada archivo, sin sobrescribir a ciegas).
+4. Reinicio del servicio y verificación: `/v1/models` devuelve `llmlocal`, canario en verde,
+   `blackbox-drift` sin divergencias.
+
+## Límites
+
+- No cambiar modelo, motor ni parámetros: sólo nombres.
+- Fichas cerradas y evidencia histórica conservan el nombre viejo.
