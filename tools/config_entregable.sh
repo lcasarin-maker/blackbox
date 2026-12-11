@@ -33,13 +33,19 @@ DECL="$RAIZ/adopted/solo-registro.txt"
 [ -d "$ADOPTADOS" ] || { echo "COULD_NOT_RUN: no existe $ADOPTADOS"; exit 2; }
 [ -f "$INSTALADOR" ] || { echo "COULD_NOT_RUN: no existe $INSTALADOR"; exit 2; }
 
+installers=("$INSTALADOR")
+gdm_installer="$RAIZ/tools/install-gdm-nvidia-drm.sh"
+if [ -f "$gdm_installer" ]; then
+  installers+=("$gdm_installer")
+fi
+
 huecos=0
 total=0
 for f in "$ADOPTADOS"/*; do
   [ -f "$f" ] || continue
   total=$((total + 1))
   base="$(basename "$f")"
-  if grep -qF "$base" "$INSTALADOR"; then continue; fi
+  if grep -qF -- "$base" "${installers[@]}"; then continue; fi
   if [ -f "$DECL" ] && grep -qF "$base" "$DECL"; then continue; fi
   echo "  SIN CAMINO  $base"
   huecos=$((huecos + 1))
@@ -49,7 +55,7 @@ echo "adoptados: $total   sin camino a la maquina ni declaracion: $huecos"
 if [ "$huecos" -gt 0 ]; then
   echo "Un adoptado sin instalador es un retrato, no una configuracion: editarlo"
   echo "no cambia la maquina, y \`bb drift\` reporta una divergencia sin remedio."
-  echo "Arreglo: anadirlo a $INSTALADOR, o declararlo en $DECL con su motivo."
+  echo "Arreglo: anadirlo al instalador correspondiente, o declararlo en $DECL con su motivo."
   exit 1
 fi
 echo "OK: cada adoptado se instala o esta declarado solo-registro."

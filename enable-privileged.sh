@@ -4,7 +4,6 @@
 #   sudo ./enable-privileged.sh           aplica
 #   sudo ./enable-privileged.sh --revert  deshace
 #   ./enable-privileged.sh --dry-run      ensena que haria, sin tocar nada
-#   sudo ./enable-privileged.sh --gdm-nvidia-drm-only
 #
 # Que cambia y por que:
 #   1. systemd-coredump  -- hoy ulimit -c = 0 y no hay coredumpctl: ningun
@@ -21,12 +20,11 @@
 
 set -euo pipefail
 
-REVERT=0; DRY=0; GDM_NVIDIA_DRM_ONLY=0
+REVERT=0; DRY=0
 for a in "$@"; do
   case "$a" in
     --revert) REVERT=1 ;;
     --dry-run) DRY=1 ;;
-    --gdm-nvidia-drm-only) GDM_NVIDIA_DRM_ONLY=1 ;;
     *) echo "opcion desconocida: $a" >&2; exit 2 ;;
   esac
 done
@@ -38,24 +36,6 @@ run() { if [ "$DRY" = 1 ]; then echo "  [dry-run] $*"; else "$@"; fi; }
 
 if [ "$DRY" = 0 ] && [ "$(id -u)" != "0" ]; then
   echo "hace falta root: sudo $0 $*" >&2; exit 1
-fi
-
-if [ "$GDM_NVIDIA_DRM_ONLY" = 1 ]; then
-  cd -- "$(dirname "${BASH_SOURCE[0]}")"
-  drop_in=/etc/systemd/system/gdm.service.d/90-blackbox-nvidia-drm.conf
-  wait_script=/usr/local/bin/bb-wait-nvidia-drm.sh
-  if [ "$REVERT" = 1 ]; then
-    run rm -f -- "$drop_in"
-    run systemctl daemon-reload
-    run rm -f -- "$wait_script"
-    echo "GDM NVIDIA DRM wait removed."
-  else
-    run install -D -m 0755 adopted/system-config/usr_local_bin_bb-wait-nvidia-drm.sh "$wait_script"
-    run install -D -m 0644 adopted/system-config/etc_systemd_system_gdm.service.d_90-blackbox-nvidia-drm.conf "$drop_in"
-    run systemctl daemon-reload
-    echo "GDM NVIDIA DRM wait installed. It takes effect on the next GDM start."
-  fi
-  exit 0
 fi
 
 # ------------------------------------------------------------------- revertir

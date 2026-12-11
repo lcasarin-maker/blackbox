@@ -81,7 +81,7 @@ directorios y sustituye su renglón en `arranques.txt`.
 Luis aplica la espera con estos comandos, que preparan el siguiente arranque de GDM.
 
 ```sh
-sudo ./enable-privileged.sh --gdm-nvidia-drm-only
+sudo ./tools/install-gdm-nvidia-drm.sh
 systemctl show gdm.service -p DropInPaths -p ExecStartPre
 ```
 
@@ -108,7 +108,7 @@ persiste la pantalla negra, reportar el directorio de captura para revisar la ca
 Para retirar la corrección, Luis ejecuta lo siguiente.
 
 ```sh
-sudo ./enable-privileged.sh --gdm-nvidia-drm-only --revert
+sudo ./tools/install-gdm-nvidia-drm.sh --revert
 systemctl show gdm.service -p DropInPaths -p ExecStartPre
 ```
 

@@ -55,6 +55,18 @@ def test_todos_instalados_sale_a_favor(tmp_path):
     assert "OK:" in r.stdout
 
 
+def test_audit_finds_adopted_source_in_dedicated_gdm_installer(tmp_path):
+    source = "etc_systemd_system_gdm.service.d_90-blackbox-nvidia-drm.conf"
+    repo = _repo(tmp_path, {source: "[Service]\n"}, "")
+    missing = corre(repo)
+    assert missing.returncode == 1 and source in missing.stdout
+
+    installer = repo / "tools/install-gdm-nvidia-drm.sh"
+    installer.write_text(f"install -D -m 0644 adopted/system-config/{source} /etc/gdm.conf\n")
+    result = corre(repo)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 def test_uno_sin_camino_bloquea_y_lo_NOMBRA(tmp_path):
     """No basta con contar: un informe que dice '1 hueco' sin decir cual obliga
     a buscarlo a mano, que es lo que esta ficha existe para evitar."""
@@ -120,6 +132,7 @@ SEGUNDOS_DRY_RUN = 0.04
 TIMEOUT_DRY_S = int(SEGUNDOS_DRY_RUN * 100)
 
 INSTALADOR = RAIZ / "enable-privileged.sh"
+GDM_INSTALLER = RAIZ / "tools/install-gdm-nvidia-drm.sh"
 ADOPTADOS = RAIZ / "adopted" / "system-config"
 DECLARADOS = RAIZ / "adopted" / "solo-registro.txt"
 INSTALL_SOURCE = re.compile(r"\[dry-run\] (?:cp|install -D -m [0-7]{4}) adopted/system-config/(\S+)")
@@ -147,11 +160,11 @@ def sin_camino(salida: str) -> set[str]:
 @pytest.fixture(scope="module")
 def dry_run() -> str:
     output = []
-    for options in ((), ("--gdm-nvidia-drm-only",)):
-        result = subprocess.run([str(INSTALADOR), "--dry-run", *options], capture_output=True,
+    for installer in (INSTALADOR, GDM_INSTALLER):
+        result = subprocess.run([str(installer), "--dry-run"], capture_output=True,
                                 text=True, cwd=RAIZ, timeout=TIMEOUT_DRY_S)
         assert result.returncode == 0, (
-            f"COULD_NOT_RUN: installer dry run failed for {options}.\n{result.stdout}{result.stderr}")
+            f"COULD_NOT_RUN: installer dry run failed for {installer.name}.\n{result.stdout}{result.stderr}")
         output.append(result.stdout)
     return "\n".join(output)
 
