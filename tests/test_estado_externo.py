@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 from pathlib import Path
 from types import SimpleNamespace
 
+from tools import espacio_libre
 from tools.estado_externo import (
     ESQUEMA,
+    RUN_ESTADO_DEFECTO,
     construir_estado_externo,
     evaluar_vigencia,
     medir_deriva_despliegue,
@@ -84,3 +87,17 @@ def test_control_negativo_alarma_incompleta_campos_ausentes_y_scp_cortado(tmp_pa
     res_ok = trae_estado_externo(cfg, destino, correr=_scp_ok, ahora=ahora)
     assert res_ok["estado"] == "OK"
     assert json.loads(destino.read_text(encoding="utf-8"))["esquema"] == ESQUEMA
+
+
+def test_default_destination_lives_in_a_user_runtime_directory_kept_after_exit():
+    root = Path(__file__).resolve().parents[1]
+    expected = Path(f"/run/user/{os.getuid()}/bb-estado-externo/estado_externo.json")
+    assert RUN_ESTADO_DEFECTO == expected
+    assert espacio_libre.ESTADO_EXTERNO_POR_DEFECTO == expected
+
+    unit = (root / "systemd" / "bb-estado-externo.service").read_text(encoding="utf-8").splitlines()
+    assert "RuntimeDirectory=bb-estado-externo" in unit
+    # A oneshot unit removes its RuntimeDirectory on exit unless it is preserved.
+    assert "RuntimeDirectoryPreserve=yes" in unit
+    exec_start = next(line for line in unit if line.startswith("ExecStart="))
+    assert exec_start.endswith("--destino %t/bb-estado-externo/estado_externo.json")

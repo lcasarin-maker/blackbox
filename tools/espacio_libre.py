@@ -3,7 +3,7 @@
 
 Implementa `FEATURE-ESPACIO-LIBRE-DE-DISCO-ATOM-Y-DELL-01`:
 - Mide espacio e inodos locales con `os.statvfs` (sin shell).
-- Lee el estado de disco del equipo testigo desde `bb-estado-externo/1` (`/run/bb-estado-externo/estado_externo.json`).
+- Lee el estado de disco del equipo testigo desde `bb-estado-externo/1` (`/run/user/<uid>/bb-estado-externo/estado_externo.json`).
 - Calcula tendencia en dias hasta llenarse sobre una ventana sostenida (>= 3 muestras y >= 30 min).
 - Evalua umbrales (85/92/96 % y < 7 dias) con histeresis y disciplina de rafaga unica.
 - Recoge metricas fisicas de bloque (`/proc/diskstats`, `/sys/fs/cgroup/*/io.stat`, temperaturas NVMe en sysfs)
@@ -30,6 +30,8 @@ from typing import Any, Callable
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from tools.estado_externo import RUN_ESTADO_DEFECTO
+
 ESQUEMA_SERIE = "bb-espacio-libre/1"
 ESQUEMA_ESTADO = "bb-estado-disco/1"
 ESQUEMA_EXTERNO = "bb-estado-externo/1"
@@ -45,7 +47,7 @@ MIN_VENTANA_TENDENCIA_S = 1800.0
 ROTACION_MAX_BYTES = 16 * 1024 * 1024
 FD_DELETED_MIN_BYTES = 100 * 1024 * 1024
 
-ESTADO_EXTERNO_POR_DEFECTO = Path("/run/bb-estado-externo/estado_externo.json")
+ESTADO_EXTERNO_POR_DEFECTO = RUN_ESTADO_DEFECTO
 ESTADO_DISCO_RUN_POR_DEFECTO = Path("/run/bb-estado-disco/estado_disco.json")
 
 _ORDEN_NIVEL = {"normal": 0, "aviso": 1, "urgente": 2, "critico": 3}
