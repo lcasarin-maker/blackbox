@@ -38,8 +38,8 @@ BB = Path(__file__).resolve().parent.parent / "bin" / "bb"
 
 def test_escritura_atomica_preserves_previous_bytes_on_write_failure(tmp_path):
     source = BB.read_text(encoding="utf-8")
-    start = source.index("atomic_sample_append() {")
-    end = source.index(') 9>>"${1}.lock"\n}', start) + len(') 9>>"${1}.lock"\n}')
+    start = source.index("_atomic_sample_append_locked() (")
+    end = source.index("\n# Escape dynamic text", start)
     function = source[start:end]
     destination = tmp_path / "samples.jsonl"
     original = b'{"old":true}\n'
@@ -77,8 +77,8 @@ def test_escritura_atomica_preserves_previous_bytes_on_write_failure(tmp_path):
 
 def test_escritura_atomica_serializes_writers_and_rejects_incomplete_file(tmp_path):
     source = BB.read_text(encoding="utf-8")
-    start = source.index("atomic_sample_append() {")
-    end = source.index(') 9>>"${1}.lock"\n}', start) + len(') 9>>"${1}.lock"\n}')
+    start = source.index("_atomic_sample_append_locked() (")
+    end = source.index("\n# Escape dynamic text", start)
     function = source[start:end]
     destination = tmp_path / "samples.jsonl"
     command = function + '\natomic_sample_append "$1" "$2"'
@@ -105,8 +105,8 @@ def test_escritura_atomica_serializes_writers_and_rejects_incomplete_file(tmp_pa
 
 def test_escritura_atomica_recovers_interrupted_staging_and_preserves_unknown(tmp_path):
     source = BB.read_text(encoding="utf-8")
-    start = source.index("atomic_sample_append() {")
-    end = source.index(') 9>>"${1}.lock"\n}', start) + len(') 9>>"${1}.lock"\n}')
+    start = source.index("_atomic_sample_append_locked() (")
+    end = source.index("\n# Escape dynamic text", start)
     command = source[start:end] + '\natomic_sample_append "$1" "$2"'
     destination = tmp_path / "samples.jsonl"
     destination.write_bytes(b'{"old":true}\n')
@@ -158,8 +158,8 @@ def test_escritura_atomica_recovers_interrupted_staging_and_preserves_unknown(tm
 
 def test_escritura_atomica_unidentified_interruption_fails_closed(tmp_path):
     source = BB.read_text(encoding="utf-8")
-    start = source.index("atomic_sample_append() {")
-    end = source.index(') 9>>"${1}.lock"\n}', start) + len(') 9>>"${1}.lock"\n}')
+    start = source.index("_atomic_sample_append_locked() (")
+    end = source.index("\n# Escape dynamic text", start)
     command = source[start:end] + '\natomic_sample_append "$1" "$2"'
     destination = tmp_path / "samples.jsonl"
     destination.write_bytes(b'{"old":true}\n')
@@ -190,8 +190,8 @@ def test_escritura_atomica_unidentified_interruption_fails_closed(tmp_path):
 
 def test_escritura_atomica_special_lock_fails_without_blocking(tmp_path):
     source = BB.read_text(encoding="utf-8")
-    start = source.index("atomic_sample_append() {")
-    end = source.index(') 9>>"${1}.lock"\n}', start) + len(') 9>>"${1}.lock"\n}')
+    start = source.index("_atomic_sample_append_locked() (")
+    end = source.index("\n# Escape dynamic text", start)
     command = source[start:end] + '\natomic_sample_append "$1" "$2"'
     destination = tmp_path / "samples.jsonl"
     os.mkfifo(tmp_path / "samples.jsonl.lock")
@@ -201,6 +201,29 @@ def test_escritura_atomica_special_lock_fails_without_blocking(tmp_path):
     )
     assert result.returncode != 0
     assert not destination.exists()
+    assert b"sample lock is not a regular file" in result.stderr
+
+
+@pytest.mark.parametrize("boundary", ["    fd = os.open(", "    fcntl.flock(fd, fcntl.LOCK_EX)"])
+def test_escritura_atomica_lock_swapped_to_fifo_fails_without_blocking(tmp_path, boundary):
+    source = BB.read_text(encoding="utf-8")
+    start = source.index("_atomic_sample_append_locked() (")
+    end = source.index("\n# Escape dynamic text", start)
+    function = source[start:end]
+    assert function.count(boundary) == 1
+    function = function.replace(boundary, '    os.unlink(path)\n    os.mkfifo(path)\n' + boundary)
+    destination = tmp_path / "samples.jsonl"
+    (tmp_path / "samples.jsonl.lock").write_text("")
+    result = subprocess.run(
+        ["bash", "-c", function + '\natomic_sample_append "$1" "$2"',
+         "test", str(destination), '{"new":true}'],
+        capture_output=True, check=False, timeout=2,
+    )
+    assert result.returncode != 0
+    assert not destination.exists()
+    expected_error = (b"sample lock is not a regular file" if "os.open" in boundary
+                      else b"sample lock changed while acquiring it")
+    assert expected_error in result.stderr
 
 
 def correr(args, datos=None, extra_env=None, timeout=120):

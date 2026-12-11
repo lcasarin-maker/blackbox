@@ -75,17 +75,9 @@ cannot_run() { CNR=$((CNR + 1)); CNR_LIST="${CNR_LIST}  - $1: $2"$'\n'; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
 # Publish a complete JSONL update only after every write succeeds.
-atomic_sample_append() {
-  if { [ -e "${1}.lock" ] || [ -L "${1}.lock" ]; } &&
-     { [ -L "${1}.lock" ] || [ ! -f "${1}.lock" ]; }; then
-    echo "[bb] invalid sample lock file" >&2
-    return 1
-  fi
-  (
+_atomic_sample_append_locked() (
   local destination="$1" temporary="${1}.bb-sample.pending" marker identity
-  flock -x 9 || return 1
-  [ ! -L "${destination}.lock" ] || return 1
-  marker=$(cat -- "${destination}.lock") || return 1
+  marker=$(cat <&9) || return 1
   if [ -e "$temporary" ] || [ -L "$temporary" ]; then
     identity=$(stat -c '%d:%i:%h' -- "$temporary") || return 1
     if [ -L "$temporary" ] || [ ! -f "$temporary" ] || [ ! -O "$temporary" ] ||
@@ -99,7 +91,8 @@ atomic_sample_append() {
   ( umask 077; set -o noclobber; : > "$temporary" ) || return 1
   trap 'rm -f -- "$temporary"' EXIT
   identity=$(stat -c '%d:%i' -- "$temporary") || return 1
-  printf 'blackbox-sample-v1:%s\n' "$identity" > "${destination}.lock" || return 1
+  python3 -c 'import os; os.ftruncate(9, 0); os.lseek(9, 0, os.SEEK_SET)' || return 1
+  printf 'blackbox-sample-v1:%s\n' "$identity" >&9 || return 1
   if [ -e "$destination" ]; then
     if [ -s "$destination" ] && [ "$(tail -c 1 -- "$destination" | od -An -tx1 | tr -d ' \n')" != 0a ]; then
       echo "[bb] sample file ends with an incomplete record" >&2
@@ -111,8 +104,30 @@ atomic_sample_append() {
   fi
   printf '%s\n' "$2" >> "$temporary" || return 1
   mv -f -- "$temporary" "$destination"
-) 9>>"${1}.lock"
-}
+)
+
+atomic_sample_append() (
+  export -f _atomic_sample_append_locked
+  python3 -c '
+import fcntl, os, stat, sys
+path = sys.argv[1] + ".lock"
+try:
+    fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NONBLOCK | os.O_NOFOLLOW, 0o666)
+    info = os.fstat(fd)
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError("sample lock is not a regular file")
+    fcntl.flock(fd, fcntl.LOCK_EX)
+    current = os.stat(path, follow_symlinks=False)
+    if (current.st_dev, current.st_ino) != (info.st_dev, info.st_ino):
+        raise ValueError("sample lock changed while acquiring it")
+    os.dup2(fd, 9, inheritable=True)
+    os.set_inheritable(9, True)
+    os.execvpe("bash", ["bash", "-c", "_atomic_sample_append_locked \"$@\"", "sample", *sys.argv[1:]], os.environ)
+except (OSError, ValueError) as exc:
+    print("[bb] invalid sample lock:", exc, file=sys.stderr)
+    sys.exit(1)
+' "$@"
+)
 
 # Escape dynamic text before embedding it in the JSONL sample. systemd encodes
 # punctuation in cgroup names as literal `\xNN`; a raw backslash invalidates JSON.
