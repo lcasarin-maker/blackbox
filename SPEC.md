@@ -171,6 +171,7 @@ efectos de esta spec, y `tools/inventario.py --check` lo bloquea en el commit.
 
 | pieza | qué hace | qué la verifica |
 | --- | --- | --- |
+| `tools/capture-gdm-boot.sh` | Archives Xorg logs and the kernel, GDM and Xorg journals by boot ID and records the monitor state and observed result. | Capture simulation in `tasks/evidence/DEBT-PANTALLA-NEGRA-ARRANQUE-01/verification.md`. |
 | `rust/captura/main.rs` | Binario experimental sin servicio: solo acepta un fixture con marcador, muestrea PSI/memoria/temperatura/carga y escribe un anillo nuevo bajo `HOME/scratch/blackbox`; no sustituye `tools/ultimo_aliento.py`, no altera consumidores ni se presenta como resistente a corte. | `tests/captura_observacion.rs`; comparación releída en `tasks/evidence/BB-RUST-CAPTURA-OBSERVACION-01/ejecucion/` |
 | `rust/usable/main.rs` | Prototipo offline de decisión por PSI y transición confinada; entradas sintéticas, sin lectura operativa ni actuador. | `tests/usable_paridad.rs`; contraste de `bin/bb-usable` en `tasks/evidence/BB-RUST-USABLE-PARIDAD-01/ejecucion/` |
 | `bb sample` | una muestra de lo que ninguna otra fuente cubre: renderizadores por app Electron, zombis, PSI, `Committed_AS`, crecimiento de `VmSize` por proceso | `tests/test_bb_bash.py` |
@@ -361,6 +362,7 @@ disco.
 | `/etc/systemd/system/bb-usable.service` | el vigilante por PSI que reinicia la maquina. Cuelgue. |
 | `/etc/systemd/system/docker.slice.d/99-blackbox.conf` | techo agregado de los contenedores. Presion de memoria. |
 | `/etc/systemd/system/earlyoom.service.d/override.conf` | punteria del OOM killer antes de que la maquina se atasque. |
+| `/etc/systemd/system/gdm.service.d/90-blackbox-nvidia-drm.conf` | Runs the DRM wait before GDM starts. Installed with `enable-privileged.sh --gdm-nvidia-drm-only`. |
 | `/etc/systemd/system/tailscaled.service.d/bb-reinicio-ilimitado.conf` | `Restart=always`, `RestartSec=2` y sin limite de arranques: el 2026-11-05 systemd se rindio de reiniciar `tailscaled` (Start request repeated too quickly) y la ATOM quedo 17,6 h sin red remota. |
 | `/etc/systemd/system/NetworkManager.service.d/bb-reinicio-ilimitado.conf` | igual que `tailscaled`: reinicio sin limite para la red de la ATOM. |
 | `/etc/systemd/system/snap.openshell.system-gateway.service.d/bb-espera-docker.conf` | espera a Docker y a la red y reinicia sin limite: el 2026-11-09 el gateway de `openshell` (snap de NVIDIA) salio 5 veces en menos de 1 s al arrancar (Docker y DNS aun no listos) y dejo el sistema en `degraded`. |
@@ -413,6 +415,7 @@ disco.
 | `~/.config/systemd/user/bb-muestreo-corte.service` | muestreo de 1 s con fsync para ver el ultimo segundo antes de un corte duro (DEBT-CAIDAS-DURAS-7-0-MODULO-PARCHADO-01). Corre la copia suelta `~/.local/share/blackbox/incidentes/caidas-2026-10-30/muestreo_1s.py`, distinta de `tools/muestreo_1s.py`; pasarla a `tools/` lo decide esa ficha. |
 | `~/.config/systemd/user/app-orca-.scope.d/99-blackbox-oomd-avoid.conf` | protege el scope de Orca frente a `systemd-oomd` (`ManagedOOMPreference=avoid`, `DEBT-OOMD-MATA-EL-SCOPE-DE-ORCA-CON-TODAS-LAS-SESIONES-01`). |
 | `/usr/local/bin/journal-udp-forward.sh` | su cuerpo; la copia lleva la IP destino redactada y `bb drift` compara con la misma redaccion. |
+| `/usr/local/bin/bb-wait-nvidia-drm.sh` | Waits approximately 15 seconds for an NVIDIA DRM card node and records readiness or timeout in the GDM journal. |
 | `/etc/systemd/system/bb-gpu-accounting.service` | enciende el accounting mode de la GPU en cada arranque (`nvidia-smi -am 1`); sin el, `bb scan` no nombra los procesos de GPU ya salidos tras una caida CUDA. Desplegada y habilitada el 2026-10-15. |
 | `/etc/audit/rules.d/10-blackbox-signals.rules` | silencia el diluvio `loginctl` de `reboot_cmd` (`auid=unset`) y captura `kill`/`tkill`/`tgkill` con `SIGTERM`/`SIGKILL`; comparada vía recibo `bb-root-run audit-rules-leer`. |
 | `/etc/audit/rules.d/99-reboot.rules` | regla externa `reboot_cmd`/`reboot_syscall` vigilada en `adopted/solo-registro.txt` vía recibo `bb-root-run audit-rules-leer` (sin instalador propio). |
