@@ -121,7 +121,7 @@ def test_guard_loop_observes_atomic_sample(g, tmp_path, monkeypatch):
     path.write_text('{"old":true}\n')
     source = (RUTA.parent / "bb").read_text()
     start = source.index("atomic_sample_append() (")
-    end = source.index(') 9>"${1}.lock"', start) + len(') 9>"${1}.lock"')
+    end = source.index(') 9>>"${1}.lock"', start) + len(') 9>>"${1}.lock"')
     command = source[start:end] + '\natomic_sample_append "$1" "$2"'
     observed = []
     monkeypatch.setattr(g, "SAMPLES_DIR", path.parent)

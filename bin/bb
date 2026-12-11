@@ -76,10 +76,24 @@ have() { command -v "$1" >/dev/null 2>&1; }
 
 # Publish a complete JSONL update only after every write succeeds.
 atomic_sample_append() (
-  local destination="$1" temporary
+  local destination="$1" temporary="${1}.bb-sample.pending" marker identity
   flock -x 9 || return 1
-  temporary=$(mktemp "${destination}.pending.XXXXXXXX") || return 1
+  [ ! -L "${destination}.lock" ] || return 1
+  marker=$(cat -- "${destination}.lock") || return 1
+  if [ -e "$temporary" ] || [ -L "$temporary" ]; then
+    identity=$(stat -c '%d:%i:%h' -- "$temporary") || return 1
+    if [ -L "$temporary" ] || [ ! -f "$temporary" ] || [ ! -O "$temporary" ] ||
+       [ "$marker" != "blackbox-sample-v1:${identity%:*}" ] || [ "${identity##*:}" != 1 ]; then
+      echo "[bb] unrecognized sample staging file" >&2
+      return 1
+    fi
+    rm -- "$temporary" || return 1
+  fi
+  case "$marker" in ""|blackbox-sample-v1:*) ;; *) echo "[bb] unrecognized sample lock file" >&2; return 1 ;; esac
+  ( umask 077; set -o noclobber; : > "$temporary" ) || return 1
   trap 'rm -f -- "$temporary"' EXIT
+  identity=$(stat -c '%d:%i' -- "$temporary") || return 1
+  printf 'blackbox-sample-v1:%s\n' "$identity" > "${destination}.lock" || return 1
   if [ -e "$destination" ]; then
     if [ -s "$destination" ] && [ "$(tail -c 1 -- "$destination" | od -An -tx1 | tr -d ' \n')" != 0a ]; then
       echo "[bb] sample file ends with an incomplete record" >&2
@@ -91,7 +105,7 @@ atomic_sample_append() (
   fi
   printf '%s\n' "$2" >> "$temporary" || return 1
   mv -f -- "$temporary" "$destination"
-) 9>"${1}.lock"
+) 9>>"${1}.lock"
 
 # Escape dynamic text before embedding it in the JSONL sample. systemd encodes
 # punctuation in cgroup names as literal `\xNN`; a raw backslash invalidates JSON.
