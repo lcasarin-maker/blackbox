@@ -57,3 +57,16 @@ probar). Antecedente: `DECISIONS.md` 2026-11-09 (plan escalonado hacia 7.0) y la
   6.17 (arranca sin GPU; volver con los .deb del paso 1).
 - No correr `apt autoremove` durante la prueba: quitaría el módulo 1025 y `nvidia-firmware-580-580.178.04`.
 - Docker: `docker system prune -a` borró la imagen de nemotron; hay que volver a descargarla para la carga.
+
+## Arranques tras el apagado (2026-12-10, journal)
+
+- 23:33:41 1027, 1 min: pantalla negra según Luis; apagado ordenado (`poweroff.target`), sin Xid/Oops/pánico.
+- 23:37:18 1025 (saved_entry), 3 min: pantalla negra; apagado ordenado, sin Xid/Oops.
+- 23:40:47 1027, escritorio OK. `nvidia-smi` 580.196.07; `dmesg` sin Xid/NVRM/Oops/GSP.
+- En los dos arranques negros gdm arrancó y abrió la sesión X (`gdm-x-session`), y NO aparece
+  `simpledrm` (nvidia-drm toma minor 0). En el arranque bueno `simpledrm` se registra primero (minor 0)
+  y nvidia-drm queda en minor 1. Hipótesis sin confirmar: el firmware no entregó framebuffer porque el
+  monitor no respondió al encender; pasó también en 1025, así que no se atribuye al 1027.
+- `nvidia-spark-initcall-bl` 1.0-2 instalado.
+- `cable-casa` no se activó: netconsole levanta enP7s7 antes que NetworkManager y NM la asume como
+  externa (perfil temporal `enP7s7`, sin IPv4).
