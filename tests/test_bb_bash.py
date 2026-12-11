@@ -38,8 +38,8 @@ BB = Path(__file__).resolve().parent.parent / "bin" / "bb"
 
 def test_escritura_atomica_preserves_previous_bytes_on_write_failure(tmp_path):
     source = BB.read_text(encoding="utf-8")
-    start = source.index("atomic_sample_append() (")
-    end = source.index(') 9>>"${1}.lock"', start) + len(') 9>>"${1}.lock"')
+    start = source.index("atomic_sample_append() {")
+    end = source.index(') 9>>"${1}.lock"\n}', start) + len(') 9>>"${1}.lock"\n}')
     function = source[start:end]
     destination = tmp_path / "samples.jsonl"
     original = b'{"old":true}\n'
@@ -77,8 +77,8 @@ def test_escritura_atomica_preserves_previous_bytes_on_write_failure(tmp_path):
 
 def test_escritura_atomica_serializes_writers_and_rejects_incomplete_file(tmp_path):
     source = BB.read_text(encoding="utf-8")
-    start = source.index("atomic_sample_append() (")
-    end = source.index(') 9>>"${1}.lock"', start) + len(') 9>>"${1}.lock"')
+    start = source.index("atomic_sample_append() {")
+    end = source.index(') 9>>"${1}.lock"\n}', start) + len(') 9>>"${1}.lock"\n}')
     function = source[start:end]
     destination = tmp_path / "samples.jsonl"
     command = function + '\natomic_sample_append "$1" "$2"'
@@ -105,8 +105,8 @@ def test_escritura_atomica_serializes_writers_and_rejects_incomplete_file(tmp_pa
 
 def test_escritura_atomica_recovers_interrupted_staging_and_preserves_unknown(tmp_path):
     source = BB.read_text(encoding="utf-8")
-    start = source.index("atomic_sample_append() (")
-    end = source.index(') 9>>"${1}.lock"', start) + len(') 9>>"${1}.lock"')
+    start = source.index("atomic_sample_append() {")
+    end = source.index(') 9>>"${1}.lock"\n}', start) + len(') 9>>"${1}.lock"\n}')
     command = source[start:end] + '\natomic_sample_append "$1" "$2"'
     destination = tmp_path / "samples.jsonl"
     destination.write_bytes(b'{"old":true}\n')
@@ -158,8 +158,8 @@ def test_escritura_atomica_recovers_interrupted_staging_and_preserves_unknown(tm
 
 def test_escritura_atomica_unidentified_interruption_fails_closed(tmp_path):
     source = BB.read_text(encoding="utf-8")
-    start = source.index("atomic_sample_append() (")
-    end = source.index(') 9>>"${1}.lock"', start) + len(') 9>>"${1}.lock"')
+    start = source.index("atomic_sample_append() {")
+    end = source.index(') 9>>"${1}.lock"\n}', start) + len(') 9>>"${1}.lock"\n}')
     command = source[start:end] + '\natomic_sample_append "$1" "$2"'
     destination = tmp_path / "samples.jsonl"
     destination.write_bytes(b'{"old":true}\n')
@@ -186,6 +186,21 @@ def test_escritura_atomica_unidentified_interruption_fails_closed(tmp_path):
     assert subprocess.run(args, capture_output=True, check=False).returncode != 0
     assert destination.read_bytes() == b'{"old":true}\n'
     assert temporary.exists()
+
+
+def test_escritura_atomica_special_lock_fails_without_blocking(tmp_path):
+    source = BB.read_text(encoding="utf-8")
+    start = source.index("atomic_sample_append() {")
+    end = source.index(') 9>>"${1}.lock"\n}', start) + len(') 9>>"${1}.lock"\n}')
+    command = source[start:end] + '\natomic_sample_append "$1" "$2"'
+    destination = tmp_path / "samples.jsonl"
+    os.mkfifo(tmp_path / "samples.jsonl.lock")
+    result = subprocess.run(
+        ["bash", "-c", command, "test", str(destination), '{"new":true}'],
+        capture_output=True, check=False, timeout=1,
+    )
+    assert result.returncode != 0
+    assert not destination.exists()
 
 
 def correr(args, datos=None, extra_env=None, timeout=120):

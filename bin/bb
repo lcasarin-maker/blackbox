@@ -75,7 +75,13 @@ cannot_run() { CNR=$((CNR + 1)); CNR_LIST="${CNR_LIST}  - $1: $2"$'\n'; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
 # Publish a complete JSONL update only after every write succeeds.
-atomic_sample_append() (
+atomic_sample_append() {
+  if { [ -e "${1}.lock" ] || [ -L "${1}.lock" ]; } &&
+     { [ -L "${1}.lock" ] || [ ! -f "${1}.lock" ]; }; then
+    echo "[bb] invalid sample lock file" >&2
+    return 1
+  fi
+  (
   local destination="$1" temporary="${1}.bb-sample.pending" marker identity
   flock -x 9 || return 1
   [ ! -L "${destination}.lock" ] || return 1
@@ -106,6 +112,7 @@ atomic_sample_append() (
   printf '%s\n' "$2" >> "$temporary" || return 1
   mv -f -- "$temporary" "$destination"
 ) 9>>"${1}.lock"
+}
 
 # Escape dynamic text before embedding it in the JSONL sample. systemd encodes
 # punctuation in cgroup names as literal `\xNN`; a raw backslash invalidates JSON.
