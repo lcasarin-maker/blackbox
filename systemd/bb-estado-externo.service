@@ -1,0 +1,13 @@
+# User unit. Install (no privileges):
+#   cp systemd/bb-estado-externo.{service,timer} ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now bb-estado-externo.timer
+[Unit]
+Description=blackbox: traer estado_externo.json desde testigo externo
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/projects/blackbox
+RuntimeDirectory=bb-estado-externo
+# Without this a oneshot unit deletes the directory, and the file, on exit.
+RuntimeDirectoryPreserve=yes
+ExecStart=/usr/bin/python3 -m tools.estado_externo --traer %h/.local/share/blackbox/externo/testigo.json --destino %t/bb-estado-externo/estado_externo.json

@@ -3,7 +3,7 @@
 
 Construye y publica de forma atómica (`os.replace`) el estado del equipo testigo y del
 enchufe medidor (procesos, caminos de alarma, netconsole, sondeos 5m, enchufe/Wh, disco
-externo, enlaces y deriva SHA-256 contra el repo), y lo trae a `/run/bb-estado-externo/estado_externo.json`.
+externo, enlaces y deriva SHA-256 contra el repo), y lo trae a `/run/user/<uid>/bb-estado-externo/estado_externo.json`.
 """
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ from tools import energia_acumulada
 
 ESQUEMA = "bb-estado-externo/1"
 INTERVALO_S_DEFECTO = 30.0
-RUN_ESTADO_DEFECTO = Path("/run/bb-estado-externo/estado_externo.json")
+RUN_ESTADO_DEFECTO = Path(f"/run/user/{os.getuid()}/bb-estado-externo/estado_externo.json")
 ORIGEN_TESTIGO_RE = re.compile(r"[A-Za-z0-9._-]+@(?:[A-Za-z0-9._-]+|\[[0-9A-Fa-f:]+\])")
 Correr = Callable[..., Any]
 
