@@ -13,6 +13,7 @@ esta ficha describe en `bb drift`, que reporta divergencias sin remedio.
 
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 
@@ -118,17 +119,12 @@ TIMEOUT_DRY_S = int(SEGUNDOS_DRY_RUN * 100)
 INSTALADOR = RAIZ / "enable-privileged.sh"
 ADOPTADOS = RAIZ / "adopted" / "system-config"
 DECLARADOS = RAIZ / "adopted" / "solo-registro.txt"
-MARCA = "[dry-run] cp adopted/system-config/"
+INSTALL_SOURCE = re.compile(r"\[dry-run\] (?:cp|install -D -m [0-7]{4}) adopted/system-config/(\S+)")
 
 
 def copiados(salida: str) -> set[str]:
     """Los ficheros que el dry-run dice que copiaria desde `adopted/`."""
-    nombres = set()
-    for linea in salida.splitlines():
-        i = linea.find(MARCA)
-        if i != -1:
-            nombres.add(linea[i + len(MARCA):].split()[0])
-    return nombres
+    return set(INSTALL_SOURCE.findall(salida))
 
 
 def sin_camino(salida: str) -> set[str]:
@@ -147,13 +143,14 @@ def sin_camino(salida: str) -> set[str]:
 
 @pytest.fixture(scope="module")
 def dry_run() -> str:
-    r = subprocess.run([str(INSTALADOR), "--dry-run"], capture_output=True,
-                       text=True, cwd=RAIZ, timeout=TIMEOUT_DRY_S)
-    assert r.returncode == 0, (
-        "el dry-run del instalador no llego a correr. Eso es COULD_NOT_RUN, no "
-        "un veredicto: un instrumento caido no prueba que el sujeto este "
-        f"limpio.\n{r.stdout}{r.stderr}")
-    return r.stdout
+    output = []
+    for options in ((), ("--gdm-nvidia-drm-only",)):
+        result = subprocess.run([str(INSTALADOR), "--dry-run", *options], capture_output=True,
+                                text=True, cwd=RAIZ, timeout=TIMEOUT_DRY_S)
+        assert result.returncode == 0, (
+            f"COULD_NOT_RUN: installer dry run failed for {options}.\n{result.stdout}{result.stderr}")
+        output.append(result.stdout)
+    return "\n".join(output)
 
 
 def test_el_instalador_COPIA_cada_adoptado_no_solo_lo_nombra(dry_run):
@@ -163,14 +160,13 @@ def test_el_instalador_COPIA_cada_adoptado_no_solo_lo_nombra(dry_run):
         f"adopted/solo-registro.txt: {sorted(faltan)}")
 
 
-def test_control_negativo_quitar_un_cp_lo_delata(dry_run):
-    """Sin esto, el de arriba pasaria con un lector que devolviera siempre todo.
-
-    Se le quita a la salida la linea que copia UN fichero y se comprueba que
-    sale ese y solo ese.
-    """
-    victima = "etc_sysctl.d_99-sysrq.conf"
-    assert victima in copiados(dry_run), "la victima elegida ya no se copia"
-    mutilada = "\n".join(l for l in dry_run.splitlines()
-                         if f"{MARCA}{victima}" not in l)
-    assert sin_camino(mutilada) == {victima}
+@pytest.mark.parametrize("source", [
+    "etc_sysctl.d_99-sysrq.conf",
+    "etc_systemd_system_gdm.service.d_90-blackbox-nvidia-drm.conf",
+    "usr_local_bin_bb-wait-nvidia-drm.sh",
+])
+def test_omitting_an_install_reports_the_missing_source(dry_run, source):
+    assert source in copiados(dry_run)
+    without_source = "\n".join(line for line in dry_run.splitlines()
+                               if source not in INSTALL_SOURCE.findall(line))
+    assert sin_camino(without_source) == {source}

@@ -43,3 +43,59 @@ cubre la carrera de gdm) y dejar la Spark sin escritorio local (pierde la pantal
 
 - No tocar el kernel ni el driver: eso es de `FEATURE-PRUEBA-KERNEL-7-0-1027-UNA-VEZ-01`.
 - Si la espera no basta, reportar el log y no encadenar más cambios sin nueva evidencia.
+
+## Reproducción y despliegue
+
+Ejecutar los comandos desde el checkout de Blackbox que contiene la corrección. En cada ensayo,
+apagar por completo la Spark, encenderla con el monitor apagado y luego encender el monitor para
+observar si llega al escritorio. Capturar cada ensayo en ese mismo arranque antes de reiniciar
+GDM, cerrar sesión o apagar la Spark. Si la pantalla queda negra, hacer la captura por SSH como
+el usuario del escritorio. Tomar primero una captura de referencia con la configuración actual.
+
+```sh
+bash tools/capture-gdm-boot.sh apagado_al_encender PANTALLA_NEGRA
+```
+
+Si el escritorio aparece, usar `ESCRITORIO_OK` como segundo argumento. El script pide `sudo`
+para leer los registros del sistema y de GDM. Imprime `Capture directory:` y un renglón con el ID
+de arranque, kernel, monitor, `simpledrm`, resultado, espera, presencia de Xorg y directorio de
+captura. Copia los logs de Xorg cuyo último cambio ocurrió desde el arranque y guarda los journals
+de kernel, GDM y Xorg con tiempo monotónico. Si sólo hay journals, conserva la captura, marca
+`xorg=ausente` y sale con código 1. Una segunda captura del mismo arranque conserva ambos
+directorios y sustituye su renglón en `arranques.txt`.
+
+Luis aplica la espera con estos comandos, que preparan el siguiente arranque de GDM.
+
+```sh
+sudo ./enable-privileged.sh --gdm-nvidia-drm-only
+systemctl show gdm.service -p DropInPaths -p ExecStartPre
+```
+
+La instalación imprime `GDM NVIDIA DRM wait installed. It takes effect on the next GDM start.`.
+`systemctl show` debe listar `/etc/systemd/system/gdm.service.d/90-blackbox-nvidia-drm.conf`
+en `DropInPaths` y `/usr/local/bin/bb-wait-nvidia-drm.sh` en `ExecStartPre`. La espera busca un
+nodo DRM del controlador `nvidia`, cualquiera que sea su número, y registra `DRM_WAIT_READY`.
+Si pasan unos 15 segundos sin encontrarlo, registra `DRM_WAIT_TIMEOUT` y deja que GDM intente
+arrancar.
+
+Repetir el arranque en frío con el monitor apagado al encender y capturar el resultado observado.
+Este comando busca un único arranque que cumpla las cuatro condiciones.
+
+```sh
+grep -E ' monitor=apagado_al_encender simpledrm=[^ ]+ resultado=ESCRITORIO_OK espera=lista xorg=presente captura=' \
+  "$HOME/data/blackbox/pantalla-negra/arranques.txt"
+```
+
+Abrir el directorio indicado por `captura=` y comprobar que `DRM_WAIT_READY` precede al inicio
+del Xorg que produjo el log. Comparar el tiempo monotónico de `gdm.journal` con el de Xorg. Si
+persiste la pantalla negra, reportar el directorio de captura para revisar la causa.
+
+Para retirar la corrección, Luis ejecuta lo siguiente.
+
+```sh
+sudo ./enable-privileged.sh --gdm-nvidia-drm-only --revert
+systemctl show gdm.service -p DropInPaths -p ExecStartPre
+```
+
+La retirada imprime `GDM NVIDIA DRM wait removed.`. En `systemctl show` quedan los comandos y
+drop-ins de GDM ajenos a la espera.
