@@ -3,7 +3,7 @@ id: DEBT-CORRER-FIELDIAG-EN-ESTA-ATOM-01
 kind: task
 domain: THERMAL
 title: "Correr NVIDIA Field Diagnostics (dgx-spark-fieldiag) en esta ATOM y conservar su summary.json"
-status: deferred
+status: open
 etapa: "4"
 severity: P2
 origin: asserted
@@ -53,3 +53,11 @@ que pase: se registra tal cual.
 - **Decidido:** dejar en `status: deferred` hasta `2027-01-25`.
 - **Motivo:** la unidad lleva 189+ h de uptime estable sin caídas ni trámite de RMA; se aplaza 60 días para no apagar Secure Boot ni someter el SoC a estrés de ~97 °C hoy.
 - **Descartado:** cerrar como `void_wontfix` definitivo o ejecutar hoy la ventana presencial de 2 horas en `init 3`.
+
+## Estado normalizado (2026-12-13)
+
+Pasa de `deferred` a `open` por instrucción de Luis: todas las fichas de la carpeta de abiertas usan el mismo estado. Su disparador o condición de arranque sigue descrito arriba.
+
+## Voto de Luis (2026-12-13)
+
+Se mantiene el arranque el 2027-01-25. La ficha queda abierta con esa fecha; no se corre antes.
