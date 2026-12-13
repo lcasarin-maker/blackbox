@@ -4,6 +4,7 @@ kind: task
 domain: SYSTEM
 title: "netconsole-arranque esta aplicada pero no probada en un arranque real: hasta el proximo reinicio la ATOM corre SIN netconsole"
 status: open
+etapa: "4"
 severity: P1
 origin: split
 split_from: DEBT-OBSERVADORES-CONSTRUIDOS-SIN-INSTALAR-01

@@ -4,6 +4,7 @@ kind: task
 domain: MEMORY
 title: "La puerta de admision de todo o nada nunca se ha visto actuar en vivo, y los colapsos del 22, 24 y 29-oct pasaron sin que ninguna puerta de app.slice los viera"
 status: open
+etapa: "4"
 severity: P2
 origin: asserted
 satd_family: BLIND_INSTRUMENT

@@ -4,6 +4,7 @@ kind: debt
 domain: GPU
 title: "El 16-oct un atasco de memoria confinado a app.slice reinicio la maquina entera, motor incluido"
 status: open
+etapa: "4"
 severity: P1
 origin: detected
 detector: {"rule": "bb reboot: el arranque 934fa20f termino con etiqueta COLAPSO_MEMORIA (bb-usable COLAPSO sostenido 300s, watchdog 6 min) mientras las muestras de bb dan PSI full 0.0 en docker.slice y system.slice y 45-57 solo en app.slice", "confidence": 0.9}

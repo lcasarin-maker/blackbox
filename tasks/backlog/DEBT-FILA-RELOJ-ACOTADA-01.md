@@ -4,6 +4,7 @@ kind: task
 domain: GPU
 title: "La fila clock-gpu-ab-required sólo exige la evidencia A/B cuando el cambio toca el tope de reloj"
 status: open
+etapa: "4"
 severity: P2
 origin: decision
 satd_family: UNCLASSIFIED_DEBT

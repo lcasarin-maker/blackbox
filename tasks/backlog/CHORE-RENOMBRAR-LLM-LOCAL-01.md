@@ -4,6 +4,7 @@ kind: task
 domain: GPU
 title: "Renombrar el LLM local a «llmlocal» (contenedor, servicio y nombre de modelo), sin alias"
 status: open
+etapa: "4"
 severity: P2
 origin: asserted
 satd_family: UNCLASSIFIED_DEBT

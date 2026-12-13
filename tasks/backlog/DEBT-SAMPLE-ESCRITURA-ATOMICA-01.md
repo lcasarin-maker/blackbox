@@ -4,6 +4,7 @@ kind: debt
 domain: muestreo
 title: "bin/bb anexa muestras con printf no atómico; un disco lleno deja líneas truncadas en el corpus"
 status: open
+etapa: "4"
 severity: P2
 origin: detected
 created: 2026-12-11

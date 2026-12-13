@@ -4,6 +4,7 @@ kind: task
 domain: THERMAL
 title: "Correr NVIDIA Field Diagnostics (dgx-spark-fieldiag) en esta ATOM y conservar su summary.json"
 status: deferred
+etapa: "4"
 severity: P2
 origin: asserted
 satd_family: BLIND_INSTRUMENT

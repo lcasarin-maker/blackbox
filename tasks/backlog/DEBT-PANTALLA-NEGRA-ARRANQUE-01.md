@@ -4,6 +4,7 @@ kind: task
 domain: GPU
 title: "Pantalla negra al arrancar: Xorg falla con «Failed to query PCI info» cuando no hay simpledrm; gdm debe esperar a nvidia-drm"
 status: open
+etapa: "4"
 severity: P2
 origin: asserted
 satd_family: UNCLASSIFIED_DEBT

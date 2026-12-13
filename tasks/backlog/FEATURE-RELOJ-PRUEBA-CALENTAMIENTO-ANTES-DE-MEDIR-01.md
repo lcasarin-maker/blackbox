@@ -4,6 +4,7 @@ kind: task
 domain: GPU
 title: "bb reloj --prueba: calentar antes de contar TFLOP/s y medir si el sesgo existe"
 status: open
+etapa: "4"
 severity: P3
 origin: asserted
 satd_family: BLIND_INSTRUMENT

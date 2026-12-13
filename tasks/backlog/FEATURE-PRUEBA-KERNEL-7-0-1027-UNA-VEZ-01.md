@@ -4,6 +4,7 @@ kind: task
 domain: GPU
 title: "Probar una vez el kernel 7.0.0-1027 con driver 580.196.07, con respaldo del 580.178 y regreso al 6.17.0-1032"
 status: open
+etapa: "4"
 severity: P2
 origin: asserted
 satd_family: UNCLASSIFIED_DEBT

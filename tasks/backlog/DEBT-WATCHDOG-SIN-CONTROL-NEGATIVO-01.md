@@ -4,6 +4,7 @@ kind: task
 domain: HARDWARE
 title: "Probar que el watchdog SBSA reinicia la ATOM ante un cuelgue (hoy solo esta configurado)"
 status: open
+etapa: "4"
 severity: P2
 origin: asserted
 satd_family: BLIND_INSTRUMENT
