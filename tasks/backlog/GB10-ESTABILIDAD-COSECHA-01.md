@@ -7,6 +7,8 @@ etapa: "4"
 severity: P2
 origin: decision
 created: 2026-12-14
+efecto: real
+close_check: {"cmd": "python3 tools/verify_gb10_stability.py", "expect": "exit_zero", "ejercita": "real", "porque": "Hoy falla porque el verificador aún no existe. El ejecutor lo construye para ejercitar la vigilancia y cotejar registros reales identificados: firma de memoria, comparaciones de arranque, borrador para los tres issues, detección bajo carga y reposo, y captura forense o indisponibilidad explícita; debe fallar si falta un caso o evidencia."}
 ---
 
 ## Alcance ampliado (2026-12-14)
