@@ -459,7 +459,7 @@ procps, systemd, nvidia-smi, curl). Python sólo se usa para analizar muestras.
 | 0012 | El camino interactivo se protege del reclamo de memoria por cadena completa de cgroups; una protección con un eslabón en cero no protege nada | Accepted |
 | 0013 | La protección discrimina por **cómo se lanzó** el proceso (prefijo de scope), nunca por el nombre del producto; el arnés queda reclamable por no pedir protección, no por estar en una lista | Accepted |
 | 0014 | Un comparador que nunca puede fallar (`bb drift`, `return 0` incondicional) no es un gate y nadie lo corre solo: su exit code refleja lo que encontró, y corre por su propio timer diario -- no sólo a mano ni sólo atado a un `git push`, porque la máquina diverge sin que nadie haga commit | Accepted |
-| 0015 | Los controles de este repo son Ruff, Pyright, Gitleaks, pytest y guardias nativas con pruebas negativas y legitimas; el kit de guardrails anterior se retiro entero y no conviven dos generaciones de gates | Accepted |
+| 0015 | Los controles de este repo son Ruff, Pyright, Gitleaks, pytest y guardias nativas con pruebas negativas y legitimas; el kit de guardrails anterior se retiro entero y no conviven dos generaciones de gates | Accepted en 2026-10-17; la transición posterior se registra en `DECISIONS.md` |
 
 ## Risks
 
@@ -492,7 +492,7 @@ procps, systemd, nvidia-smi, curl). Python sólo se usa para analizar muestras.
 - Los dos inventarios de esta spec describen el repo y la máquina, comprobado por
   un gate que se verificó mutando el sujeto.
 - La cobertura de `bin/bb` es un número medido, y no puede bajar en silencio.
-- Los hooks nativos pasan: `ruff`, `pyright`, `gitleaks`, `pytest`, `bb-cobertura-piso`, `inventario-spec` y las guardias de `tools/guardia_*.py`.
+- Los hooks nativos pasan: `ruff`, `pyright`, `gitleaks`, `pytest`, `bb-cobertura-piso`, `inventario-spec` y las guardias de `tools/guardia_*.py`. Este criterio histórico nombra guardias retiradas según `DECISIONS.md` (2026-10-18); sus rutas ya no están en este checkout. La equivalencia de los controles actuales con ese criterio queda pendiente de acreditar.
 
 ## Requirements
 
