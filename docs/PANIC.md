@@ -13,6 +13,26 @@ lo primero que guarda un punto, y lo primero que devuelve `panic`, es qué kerne
 Sustituye al botón rojo (`sudo rojo`, 2026-11-02): la suspensión de todo lo no-KEEP sigue igual y es uno de
 los pasos de `sudo panic`.
 
+## Antes de recuperar un fallo de GPU o pantalla
+
+Si la interfaz se congela o el equipo arranca con pantalla negra y el equipo aún responde, entra por SSH
+desde otro equipo y ejecuta esto **en el equipo afectado, durante el arranque que falla**, antes de `sudo panic`,
+de reiniciar la sesión gráfica o de volver a arrancar:
+
+```sh
+capture_dir=$(mktemp -d "$HOME/nvidia-bug-report.XXXXXX") &&
+    cd "$capture_dir" &&
+    sudo nvidia-bug-report.sh
+```
+
+Conserva `nvidia-bug-report.log.gz` en ese directorio privado. Si el comando se atasca, conserva el
+archivo parcial que haya generado y continúa la recuperación. Revisa y elimina los datos privados
+de una copia antes de adjuntarla a un issue. [Guía de NVIDIA para reportar fallos en Linux](https://forums.developer.nvidia.com/t/if-you-have-a-problem-please-read-this-first/27131).
+
+Si el equipo tampoco responde por SSH y no hay consola, continúa la recuperación. Después, identifica
+el arranque fallido con `journalctl --list-boots` y conserva su journal. Cualquier informe generado
+después del reinicio corresponde al arranque desde el que se ejecutó el comando.
+
 ## El comando
 
 ```
