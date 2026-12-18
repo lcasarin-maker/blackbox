@@ -334,7 +334,7 @@ def en_app_slice(cgroup: str) -> bool:
 # Docker no se cerca: crea su propio cgroup y queda fuera de app.slice. `bb cap` es propio.
 CARGAS_EXTERNAS_RUTA = Path(__file__).resolve().parent.parent / "data" / "cargas_externas.json"
 EXCLUIDOS_CGROUP_PROPIOS = (r"docker[^/]*\.scope", r"bb-cap-[^/]*\.scope")
-CONTENEDORES_EXCLUIDOS_PROPIOS = ("nemotron-server",)  # ya tiene tope propio (regla del coordinador)
+CONTENEDORES_EXCLUIDOS_PROPIOS = ("llmlocal",)  # ya tiene tope propio (regla del coordinador)
 
 
 @dataclass(frozen=True)
@@ -1254,7 +1254,7 @@ def decide_contenedores(conts: list[Contenedor] | None, tope_slice_kb: int | Non
         if c.nombre in CARGAS_EXTERNAS.contenedores or c.tope_kb is not None:
             acciones.append(Accion("no_actua", f"ya tiene tope propio ({c.tope_kb} kB) o esta excluido", objetivo=c.nombre))
             continue
-        # Los demas cuyo tope no es mas estricto que el slice (sin tope, o con uno mayor, como nemotron-server): su pico
+        # Los demas cuyo tope no es mas estricto que el slice (sin tope, o con uno mayor, como llmlocal): su pico
         # medido es lo que necesitan y tiene que seguir cabiendo.
         otros = [o for o in conts if o.nombre != c.nombre and not (o.tope_kb is not None and o.tope_kb < tope_slice_kb)]
         if c.pico_kb is None or any(o.pico_kb is None for o in otros):

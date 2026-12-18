@@ -526,7 +526,7 @@ psi_campo() { # recurso, linea(some|full), clave(avg10|avg60) -> valor o ""
 # hardware en vez de dejarlo fuera del cuadro.
 GATEWAY_URL="${BLACKBOX_GATEWAY_URL:-http://127.0.0.1:8000/v1/models}"
 GATEWAY_CHAT="${BLACKBOX_GATEWAY_CHAT:-http://127.0.0.1:8000/v1/chat/completions}"
-MOTOR_UNIDAD="${BLACKBOX_MOTOR_UNIDAD:-ai-nemotron.service}"
+MOTOR_UNIDAD="${BLACKBOX_MOTOR_UNIDAD:-ai-llmlocal.service}"
 MOTOR_CONFIG="${BLACKBOX_MOTOR_CONFIG:-/srv/Atlas/gateway/active_engine.json}"  # el gateway vive en /srv/Atlas desde DGX-703; /srv/ai/gateway ya no existe
 MOTOR_VOLCADOS="${BLACKBOX_MOTOR_VOLCADOS:-/srv/ai/models/_coredumps}"
 
@@ -2803,7 +2803,7 @@ EOF
   if [ -e "$DATA/motor_alerta.json" ]; then ok=1; else ok=0; fi
   chk "motor sin alerta de tope de reinicios" "$ok" "tope agotado: el vigilante ya no reinicia; ver $DATA/motor_alerta.json y bb snapshot"
 
-  systemctl --user is-active ai-nemotron-vigilante.timer >/dev/null 2>&1; ok=$?
+  systemctl --user is-active ai-llmlocal-vigilante.timer >/dev/null 2>&1; ok=$?
   chk "vigilante del motor (reinicia si el chat no contesta)" "$ok" "arma: bb install"
 
   # La guardia que frena a UN proceso desbocado estuvo parada ~25 h (09-oct 05:28
@@ -2909,12 +2909,12 @@ cmd_install() {
   cp "$(dirname "$0")/../systemd/blackbox-sample.timer" "$unitdir/"
   cp "$(dirname "$0")/../systemd/blackbox-drift.service" "$unitdir/"
   cp "$(dirname "$0")/../systemd/blackbox-drift.timer" "$unitdir/"
-  cp "$(dirname "$0")/../adopted/systemd-user/ai-nemotron-vigilante.service" "$unitdir/"
-  cp "$(dirname "$0")/../adopted/systemd-user/ai-nemotron-vigilante.timer" "$unitdir/"
+  cp "$(dirname "$0")/../adopted/systemd-user/ai-llmlocal-vigilante.service" "$unitdir/"
+  cp "$(dirname "$0")/../adopted/systemd-user/ai-llmlocal-vigilante.timer" "$unitdir/"
   systemctl --user daemon-reload
   systemctl --user enable --now blackbox-sample.timer
   systemctl --user enable --now blackbox-drift.timer
-  systemctl --user enable --now ai-nemotron-vigilante.timer
+  systemctl --user enable --now ai-llmlocal-vigilante.timer
   echo "timers instalados. estado:"
   systemctl --user status blackbox-sample.timer --no-pager 2>&1 | head -5
   systemctl --user status blackbox-drift.timer --no-pager 2>&1 | head -5

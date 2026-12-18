@@ -135,7 +135,7 @@ class Atom:
         for n in UNIDADES:
             escribe(self.ud / n, f"[Service]\nExecStart=/bin/true # {n}\n")
         escribe(r / f"run/user/{pw.pw_uid}/systemd/private", "")
-        self.keep = escribe(tmp / "keep.txt", "bb-aviso-termico\nblackbox-*\n[suspende]\nai-nemotron*\n")
+        self.keep = escribe(tmp / "keep.txt", "bb-aviso-termico\nblackbox-*\n[suspende]\nai-llmlocal*\n")
         escribe(r / "proc/uptime", "30000.00 1000.00\n")
         escribe(r / "proc/sys/kernel/random/boot_id", "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\n")
         escribe(r / "proc/sys/kernel/osrelease", BUENO + "\n")
@@ -447,7 +447,7 @@ def test_panic_regresa_al_punto_en_orden_y_sin_reiniciar(atom, capsys):
     assert (resp / "boot/grub/grub.cfg").is_file()
     env = atom.grubenv()
     assert env["saved_entry"] == RUTA_BUENO and env["bb_intentos"] == "0" and env["bb_punto_entry"] == RUTA_BUENO
-    assert not (atom.ud / "ai-nemotron.service").exists()  # (d) la suspension
+    assert not (atom.ud / "ai-llmlocal.service").exists()  # (d) la suspension
     orden = [" ".join(a) for a in atom.llamadas()]
 
     def i(pred):
@@ -477,7 +477,7 @@ def test_panic_sin_punto_lo_dice_y_suspende_igual(atom, capsys):
     assert "COULD_NOT_RUN: sin punto de restauracion" in out
     assert atom.llamadas("grub-set-default") == [] and atom.llamadas("grub-reboot") == []
     assert atom.grubenv()["bb_intentos"] == "0"
-    assert not (atom.ud / "ai-nemotron.service").exists()
+    assert not (atom.ud / "ai-llmlocal.service").exists()
 
 
 def test_panic_con_grub_default_literal_usa_grub_reboot_y_lo_dice(atom, capsys):

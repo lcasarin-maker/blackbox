@@ -1,0 +1,38 @@
+{
+ "engine": "vllm",
+ "image": "sha256:f95362fc89f98d28a429d7047caa9090ccab881e1c4ffd0385f643627211c6de",
+ "model_path": "/models/llm/inkling-2-mini-nvfp4",
+ "served_model_name": "llmlocal",
+ "host": "127.0.0.1",
+ "port": 8000,
+ "env": {
+  "VLLM_HOST_IP": "127.0.0.1",
+  "XDG_CACHE_HOME": "/models/_cache/inkling2_root_cache",
+  "FLASHINFER_WORKSPACE_BASE": "/models/_cache/inkling2_workspace",
+  "CUDA_ENABLE_COREDUMP_ON_EXCEPTION": "1",
+  "CUDA_COREDUMP_FILE": "/models/_coredumps/vllm_%h_%p_%t"
+ },
+ "extra_volumes": [
+  "/srv/ai/models/_atlas_gateway/inkling_renderer_atlas.py:/usr/local/lib/python3.14/dist-packages/vllm/renderers/inkling.py:ro"
+ ],
+ "gpu_memory_utilization": 0.35,
+ "max_model_len": 262144,
+ "container_memory_gb": 15,
+ "container_memory_swap_gb": 19,
+ "admission_check_gb": 68,
+ "extra_args": [
+  "--tensor-parallel-size",
+  "1",
+  "--max-num-seqs",
+  "1",
+  "--seed",
+  "42",
+  "--reasoning-parser",
+  "inkling",
+  "--enable-auto-tool-choice",
+  "--tool-call-parser",
+  "inkling",
+  "--speculative-config",
+  "{\"method\":\"dspark\",\"num_speculative_tokens\":7,\"draft_sample_method\":\"probabilistic\"}"
+ ]
+}

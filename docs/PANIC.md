@@ -45,7 +45,7 @@ Deshacer SOLO la suspensión (el kernel lo cambia el humano):
 sudo panic restaura
 ```
 
-El motor (`ai-nemotron*`, `ai-ollama*`) y los contenedores con GPU esperan confirmación:
+El motor (`ai-llmlocal*`, `ai-ollama*`) y los contenedores con GPU esperan confirmación:
 
 ```
 sudo panic restaura todo si

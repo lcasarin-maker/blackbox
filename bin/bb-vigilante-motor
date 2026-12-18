@@ -2,7 +2,7 @@
 # Vigilante del motor de inferencia local. Absorbido de un proyecto externo (su script
 # vigilante_servidor.sh) el 2026-10-10.
 #
-# systemd (ai-nemotron.service, Restart=on-failure) ya levanta el servidor cuando
+# systemd (ai-llmlocal.service, Restart=on-failure) ya levanta el servidor cuando
 # muere; este script cubre lo que systemd no ve: la unidad sigue activa y
 # /v1/models responde 200, pero el chat no vuelve. Medido el 2026-10-09: de 03:21
 # a 06:52 sin una sola ficha, y otras cuatro veces ese dia y el siguiente.
@@ -11,7 +11,7 @@
 # metricas, no encola esa sonda: con concurrencia serial, esperaria detras del
 # trabajo sano y lo confundiria con un cuelgue. No actua durante GRACIA_S tras
 # un arranque (el modelo tarda ~4 min en cargar). Lo dispara
-# ai-nemotron-vigilante.timer cada 2 minutos.
+# ai-llmlocal-vigilante.timer cada 2 minutos.
 #
 # Segundo disparador, desde 2026-10-10 (voto de Luis): un ATASCO por metricas.
 # Con peticiones corriendo, ni los tokens generados ni los de prompt avanzan
@@ -38,12 +38,12 @@
 # no reinicia por su cuenta: lo registra y espera a que cierre o venza.
 DATA="${BLACKBOX_DATA:-$HOME/.local/share/blackbox}"
 URL=${VIGILANTE_URL:-http://localhost:8000/v1}
-UNIDAD=${VIGILANTE_UNIDAD:-ai-nemotron.service}
+UNIDAD=${VIGILANTE_UNIDAD:-ai-llmlocal.service}
 S=${VIGILANTE_SALIDAS:-$DATA}
 UMBRAL=${VIGILANTE_UMBRAL:-3}
 GRACIA_S=${VIGILANTE_GRACIA_S:-600}
 ESPERA_CHAT_S=${VIGILANTE_ESPERA_CHAT_S:-120}
-MODELO=${VIGILANTE_MODELO:-nemotron-local}
+MODELO=${VIGILANTE_MODELO:-llmlocal}
 METRICAS=${VIGILANTE_METRICAS:-http://localhost:8000/metrics}
 ATASCO_N=${VIGILANTE_ATASCO_N:-2}
 TOPE=${VIGILANTE_TOPE:-3}

@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 GATEWAY_DIR = Path(__file__).resolve().parent
-CONTAINER_NAME = "nemotron-server"
+CONTAINER_NAME = "llmlocal"
 NETWORK_MODES = ("host", "bridge_loopback")
 
 

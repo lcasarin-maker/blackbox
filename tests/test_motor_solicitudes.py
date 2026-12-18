@@ -16,8 +16,8 @@ from tools import motor_solicitudes as ms
 
 DORADOS = Path(__file__).parent / "fixtures" / "contrato"
 SHA_SOLICITUD = "2716e2de414dd8ee730704ffb2dfe9b248c01ffcd83fee93527dd8fdce0ecc6f"
-SHA_MANEJADOR = "944541e29e82cc29495d4354720dd35851a48fde737f7f4e9a7c6335c3625dd4"
-UNIDAD = "ai-nemotron.service"
+SHA_MANEJADOR = "9002067add8c08534bb6cbfd830f3b52dfe04ef8804d6d31b666c087f220abe1"
+UNIDAD = "ai-llmlocal.service"
 T0 = datetime(2026, 11, 1, 15, 30, tzinfo=timezone.utc)
 
 
@@ -210,7 +210,7 @@ def test_las_lineas_de_solicitud_no_cuentan_como_cuelgue(motor):
     pide(d, "x", "reiniciar")
     lineas = [f"[2026-11-01 15:30:00] {ln}" for ln in vuelta(d)]
     assert mc.cuelgues(lineas) == []
-    assert mc.cuelgues(["[2026-11-01 15:30:00] REINICIA ai-nemotron.service (chat) origen=vigilante"])
+    assert mc.cuelgues(["[2026-11-01 15:30:00] REINICIA ai-llmlocal.service (chat) origen=vigilante"])
 
 
 # --- la ventana: vigente, cerrada, vencida, y su compensacion ----------------------------

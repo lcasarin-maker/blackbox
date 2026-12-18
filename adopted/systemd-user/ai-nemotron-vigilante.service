@@ -1,6 +1,0 @@
-[Unit]
-Description=Vigilante del motor de inferencia: reinicia ai-nemotron.service si el chat no responde
-
-[Service]
-Type=oneshot
-ExecStart=%h/projects/blackbox/bin/bb-vigilante-motor

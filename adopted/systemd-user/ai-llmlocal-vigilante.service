@@ -1,0 +1,6 @@
+[Unit]
+Description=Vigilante del motor de inferencia: reinicia ai-llmlocal.service si el chat no responde
+
+[Service]
+Type=oneshot
+ExecStart=%h/projects/blackbox/bin/bb-vigilante-motor

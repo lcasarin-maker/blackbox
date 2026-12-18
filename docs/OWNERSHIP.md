@@ -9,5 +9,5 @@
 | GPU, relojes y térmica | `blackbox` | Telemetría GPU, detector de reloj atascado, calibración térmica y freno | `tools/atom_gpu_telemetry.py`, `tools/reloj_atascado.py`, `tools/accion_termica.py` |
 | Testigo externo y enchufe | `blackbox` | Sonda externa (`bb_testigo.py`), lector de enchufe (`medidor_energia.py`), canal único | `tools/testigo/bb_testigo.py`, `tools/medidor_energia.py`, `tools/estado_externo.py` |
 | Scripts privilegiados y deriva | `blackbox` | Manifiesto sellado `bb-root-run`, instalador privilegiado y vigilancia `bb drift` | `tools/bb_root_manifest.py`, `tools/bb_root_run.py`, `enable-privileged.sh` |
-| Gateway y lanzador del motor | `blackbox` | Unit `ai-nemotron.service`, `main.py`, wrapper de admisión (la config del modelo vive en el consumidor) | `tools/gateway/main.py`, `tools/gateway/ai-nemotron.service`, `tools/gateway/admission_check_wrapper.sh` |
+| Gateway y lanzador del motor | `blackbox` | Unit `ai-llmlocal.service`, `main.py`, wrapper de admisión (la config del modelo vive en el consumidor) | `tools/gateway/main.py`, `tools/gateway/ai-llmlocal.service`, `tools/gateway/admission_check_wrapper.sh` |
 | Consolidación, mejora y reinicio | `blackbox` (coordinación) | Gestión de backlog/archivo, puertas Temis y ventanas de reinicio autorizadas | `SPEC.md`, `DECISIONS.md`, `temis.json` |

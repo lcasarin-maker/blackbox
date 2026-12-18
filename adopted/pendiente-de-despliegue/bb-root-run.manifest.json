@@ -24,7 +24,7 @@
     "timeout": 30
   },
   "dmem-tope-aplicar": {
-    "descripcion": "Pone dmem.max (tope de memoria de GPU) al contenedor nemotron-server (40 GiB) y a user.slice (8 GiB); guarda los previos y vuelve atras si la lectura no coincide (FEATURE-LIMITADOR-INTEGRAR-LANZADOR-FALLA-CERRADO-01)",
+    "descripcion": "Pone dmem.max (tope de memoria de GPU) al contenedor llmlocal (40 GiB) y a user.slice (8 GiB); guarda los previos y vuelve atras si la lectura no coincide (FEATURE-LIMITADOR-INTEGRAR-LANZADOR-FALLA-CERRADO-01)",
     "file": "dmem-tope-aplicar.sh",
     "sha256": "953a25a7f492261a0009070ca9a50c71638309f1ae2ce0f99ad2f46efdd3d244",
     "timeout": 60

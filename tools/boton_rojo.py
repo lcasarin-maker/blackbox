@@ -64,7 +64,7 @@ KEEP = (AQUI / "boton-rojo-keep.txt") if (AQUI / "boton-rojo-keep.txt").is_file(
     else AQUI.parent / "adopted" / "boton-rojo-keep.txt"
 SUFIJOS = (".service", ".timer")
 # Arrancar esto otra vez vuelve a cargar la GPU: restaura no lo hace sin `todo si`.
-MOTOR = ("ai-nemotron*", "ai-ollama*")
+MOTOR = ("ai-llmlocal*", "ai-ollama*")
 VIGENCIA_DIAS = 7
 T_SYSTEMCTL = 3
 T_RELOAD = 10

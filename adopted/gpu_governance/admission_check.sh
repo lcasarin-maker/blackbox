@@ -3,7 +3,7 @@
 #
 # Real constraint discovered this session: Docker's --memory limit does not
 # govern unified/GPU memory on this hardware (H6, re-confirmed with live data
-# 2026-07-27 — nemotron-server's 95GB Docker limit sat at 12GB cgroup usage
+# 2026-07-27 — llmlocal's 95GB Docker limit sat at 12GB cgroup usage
 # while the process actually held ~98GB of unified memory). No kernel/driver
 # level enforcement exists either (H34 — the dmem cgroup controller exists
 # structurally but the installed NVIDIA driver, 580.173.02, doesn't populate

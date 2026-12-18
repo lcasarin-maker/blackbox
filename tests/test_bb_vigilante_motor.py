@@ -25,7 +25,7 @@ def falso(tmp_path):
         'case "$*" in\n'
         '  *chat/completions*) printf "%s" "${FAKE_CHAT_CODE:-200}" ;;\n'
         '  *metrics*) [ -n "$FAKE_RUN" ] && printf "vllm:num_requests_running{e=\\"0\\"} %s\\nvllm:generation_tokens_total{e=\\"0\\"} %s\\nvllm:prompt_tokens_total{e=\\"0\\"} %s\\n" "$FAKE_RUN" "${FAKE_GEN:-100}" "${FAKE_PRO:-500}" ;;\n'
-        '  *) echo \'{"id":"nemotron-local"}\' ;;\nesac\n', encoding="utf-8")
+        '  *) echo \'{"id":"llmlocal"}\' ;;\nesac\n', encoding="utf-8")
     (b / "systemctl").write_text(
         '#!/bin/bash\n'
         'case "$*" in\n'
@@ -350,11 +350,11 @@ def test_control_negativo_ventana_vencida_si_reinicia_tras_compensar(falso):
     tmp, env = falso
     _ventana(tmp, -1)
     _vig({**env, "FAKE_CHAT_CODE": "000"}, 3)
-    assert _reinicios(tmp)[0] == "--user start ai-nemotron.service"      # la compensacion
-    assert _reinicios(tmp)[1:] == ["--user restart ai-nemotron.service"]  # y el chat mudo
+    assert _reinicios(tmp)[0] == "--user start ai-llmlocal.service"      # la compensacion
+    assert _reinicios(tmp)[1:] == ["--user restart ai-llmlocal.service"]  # y el chat mudo
     log = (tmp / "d" / "vigilante_motor.log").read_text(encoding="utf-8")
     assert "VENTANA v1 vencida o ilegible; compensacion: arrancar rc=0" in log
-    assert "REINICIA ai-nemotron.service (chat sin respuesta) origen=vigilante" in log
+    assert "REINICIA ai-llmlocal.service (chat sin respuesta) origen=vigilante" in log
 
 
 def test_una_solicitud_se_atiende_con_su_id_y_no_cuenta_como_cuelgue(falso):
@@ -362,7 +362,7 @@ def test_una_solicitud_se_atiende_con_su_id_y_no_cuenta_como_cuelgue(falso):
     tmp, env = falso
     _solicitud(tmp, "s1", "reiniciar")
     _vig(env)
-    assert _reinicios(tmp) == ["--user restart ai-nemotron.service"]
+    assert _reinicios(tmp) == ["--user restart ai-llmlocal.service"]
     assert _respuesta(tmp, "s1")["estado"] == "hecha"
     log = (tmp / "d" / "vigilante_motor.log").read_text(encoding="utf-8").splitlines()
     assert any("SOLICITUD s1 reiniciar de consumidor: hecha" in ln for ln in log)
@@ -375,7 +375,7 @@ def test_un_arrancar_se_atiende_con_la_unidad_parada(falso):
     tmp, env = falso
     _solicitud(tmp, "s1", "arrancar")
     _vig({**env, "FAKE_ACTIVE": "inactive"})
-    assert _reinicios(tmp) == ["--user start ai-nemotron.service"]
+    assert _reinicios(tmp) == ["--user start ai-llmlocal.service"]
     assert _respuesta(tmp, "s1")["estado"] == "hecha"
 
 
@@ -395,4 +395,4 @@ def test_mutacion_sin_respeto_a_la_ventana_el_vigilante_reinicia(falso):
     _ventana(tmp, 3600)
     for _ in range(3):
         subprocess.run([str(mutante)], env={**os.environ, **env, "FAKE_CHAT_CODE": "000"}, check=True, timeout=30)
-    assert _reinicios(tmp) == ["--user restart ai-nemotron.service"]
+    assert _reinicios(tmp) == ["--user restart ai-llmlocal.service"]

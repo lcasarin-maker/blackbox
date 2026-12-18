@@ -44,7 +44,7 @@ def test_control_negativo_un_xid_cercano_no_cuenta_como_sin_xid(tmp_path):
 
 
 def test_cuelgue_es_una_linea_REINICIA_del_vigilante(tmp_path):
-    bit = ["[2026-10-10 04:21:06] REINICIA ai-nemotron.service",
+    bit = ["[2026-10-10 04:21:06] REINICIA ai-llmlocal.service",
            "[2026-10-10 04:12:49] chat sin respuesta (http=000) fallo 1 de 3"]
     assert "cuelgues (chat mudo, reiniciado): 1" in mc.informe([], [], bit, tmp_path)
 
@@ -170,7 +170,7 @@ def test_leer_devuelve_las_lineas_o_vacio_si_el_archivo_no_existe(tmp_path):
 def test_main_lee_los_archivos_e_imprime_el_informe(tmp_path, capsys):
     (tmp_path / "unidad.log").write_text(FATAL + "\n" + CUDA + "\n", encoding="utf-8")
     (tmp_path / "kernel.log").write_text(XID13 + "\n", encoding="utf-8")
-    (tmp_path / "bitacora.log").write_text("[2026-10-10 04:21:06] REINICIA ai-nemotron.service\n", encoding="utf-8")
+    (tmp_path / "bitacora.log").write_text("[2026-10-10 04:21:06] REINICIA ai-llmlocal.service\n", encoding="utf-8")
     muestras = tmp_path / "muestras.jsonl"
     muestras.write_text("\n".join(_m(i, 30, 100, 500) for i in range(4)) + "\n", encoding="utf-8")
     dumps = tmp_path / "dumps"

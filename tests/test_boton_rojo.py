@@ -88,7 +88,7 @@ KEEP_TXT = textwrap.dedent("""\
     bb-aviso-termico
     blackbox-*
     [suspende]
-    ai-nemotron*
+    ai-llmlocal*
     kb-nightly*
     own-chats-*
 """)
@@ -96,7 +96,7 @@ KEEP_TXT = textwrap.dedent("""\
 UNIDADES = {
     "bb-aviso-termico.service": ["enabled", "active"],
     "blackbox-sample.timer": ["enabled", "active"],
-    "ai-nemotron.service": ["enabled", "active"],
+    "ai-llmlocal.service": ["enabled", "active"],
     "kb-nightly.timer": ["enabled", "active"],
     "kb-nightly.service": ["static", "inactive"],
     "nueva-cosa.service": ["disabled", "inactive"],
@@ -111,7 +111,7 @@ def _c(cid, nombre, runtime, pol, corriendo, gpu=False):
 
 
 CONTENEDORES = [
-    _c("a1", "nemotron-server", "nvidia", "no", True),
+    _c("a1", "llmlocal", "nvidia", "no", True),
     _c("b2", "aequitas-vllm", "runc", "unless-stopped", True, gpu=True),
     _c("c3", "aequitas-pg", "runc", "unless-stopped", True),
     _c("d4", "bolt-test", "nvidia", "always", False),
@@ -245,7 +245,7 @@ def test_keep_real_cubre_la_lista_del_brief():
               "atom-gpu-telemetry", "atom-crash-detector", "blackbox-sample", "blackbox-drift",
               "ai-gpu-telemetry"):
         assert br.casa(n + ".service", keep), n
-    for n in ("ai-nemotron.service", "ai-nemotron-vigilante.timer", "ai-ollama.service",
+    for n in ("ai-llmlocal.service", "ai-llmlocal-vigilante.timer", "ai-ollama.service",
               "atlas-api.service", "bb-canario-motor.timer", "bb-dmem-tope.timer"):
         assert not br.casa(n, keep) and br.casa(n, suspende), n
 
@@ -317,7 +317,7 @@ def test_el_reporte_nombra_sin_clasificar_contenedores_y_scopes(maq, capsys):
     assert maq.corre() == 0
     out = capsys.readouterr().out
     assert "nueva-cosa.service" in out and "SIN CLASIFICAR" in out
-    assert "aequitas-vllm" in out and "nemotron-server" in out and "aequitas-pg" not in out
+    assert "aequitas-vllm" in out and "llmlocal" in out and "aequitas-pg" not in out
     assert "run-u1.scope: /usr/bin/git push origin master" in out
     assert "liberation_job_1.scope: /usr/bin/timeout 2m x" in out
     assert "app-gnome-foo-1" not in out and "init.scope" not in out
@@ -329,18 +329,18 @@ def test_suspende_completo(maq):
     m = maq.manifiesto()
     assert m["esquema"] == "bb-suspension/1" and m["estado"] == "completo"
     assert {u["unidad"] for u in m["unidades"]} == {
-        "ai-nemotron.service", "kb-nightly.timer", "kb-nightly.service",
+        "ai-llmlocal.service", "kb-nightly.timer", "kb-nightly.service",
         "nueva-cosa.service", "own-chats-sync.service"}
-    u = next(u for u in m["unidades"] if u["unidad"] == "ai-nemotron.service")
-    modo_real = oct((maq.ud / f"ai-nemotron.service.suspendido-{m['fecha']}").stat().st_mode & 0o7777)
+    u = next(u for u in m["unidades"] if u["unidad"] == "ai-llmlocal.service")
+    modo_real = oct((maq.ud / f"ai-llmlocal.service.suspendido-{m['fecha']}").stat().st_mode & 0o7777)
     assert (u["enabled"], u["active"], u["modo"], u["detenida"]) == ("enabled", "active", modo_real, True)
     assert len(u["sha256"]) == 64
     assert next(u for u in m["unidades"] if u["unidad"] == "nueva-cosa.service")["sin_clasificar"]
     assert {c["nombre"]: c["restart_policy"] for c in m["contenedores"]} == {
-        "nemotron-server": "no", "aequitas-vllm": "unless-stopped", "bolt-test": "always"}
-    assert maq.corriendo() == {"nemotron-server": False, "aequitas-vllm": False,
+        "llmlocal": "no", "aequitas-vllm": "unless-stopped", "bolt-test": "always"}
+    assert maq.corriendo() == {"llmlocal": False, "aequitas-vllm": False,
                                "aequitas-pg": True, "bolt-test": False}  # la base de datos sigue
-    assert maq.politicas() == {"nemotron-server": "no", "aequitas-vllm": "no",
+    assert maq.politicas() == {"llmlocal": "no", "aequitas-vllm": "no",
                                "aequitas-pg": "unless-stopped", "bolt-test": "no"}
     assert maq.estado_shim()["units"]["bb-aviso-termico.service"][1] == "active"
     assert ["systemctl", "--user", "daemon-reload"] in [c["argv"] for c in maq.llamadas()]
@@ -362,7 +362,7 @@ def test_manager_abajo_omite_stop_sin_fallar(maq, capsys):
     out = capsys.readouterr().out
     assert "manager de usuario" in out and "OMITIDOS" in out
     assert maq.llamadas("systemctl") == []
-    assert not (maq.ud / "ai-nemotron.service").exists()
+    assert not (maq.ud / "ai-llmlocal.service").exists()
     assert maq.manifiesto()["estado"] == "completo"
     assert maq.politicas()["aequitas-vllm"] == "no"
 
@@ -378,7 +378,7 @@ def test_manifiesto_cae_a_var_lib_si_el_home_no_deja(maq, capsys):
     assert f"el manifiesto va a {maq.respaldo}" in out
     (m,) = maq.respaldo.glob("*-boton-rojo.json")
     assert json.loads(m.read_text())["estado"] == "completo"
-    assert not (maq.ud / "ai-nemotron.service").exists()
+    assert not (maq.ud / "ai-llmlocal.service").exists()
 
 
 def test_stop_fallido_es_could_not_run_y_renombra_igual(maq, capsys):
@@ -397,7 +397,7 @@ def test_systemd_mudo_no_bloquea_los_renombres(maq, monkeypatch):
     st["cuelga"] = True
     maq.estado_shim(st)
     assert maq.corre() == 1
-    assert not (maq.ud / "ai-nemotron.service").exists()
+    assert not (maq.ud / "ai-llmlocal.service").exists()
     assert len(maq.llamadas("systemctl")) == 1  # tras el primer timeout no se insiste
 
 
@@ -470,19 +470,19 @@ def test_restaura_sin_todo_no_arranca_el_motor(maq, capsys):
     assert maq.corre("restaura") == 0
     out = capsys.readouterr().out
     st = maq.estado_shim()
-    assert (maq.ud / "ai-nemotron.service").is_file()  # el archivo vuelve
-    assert st["units"]["ai-nemotron.service"][1] == "inactive"  # pero no arranca
+    assert (maq.ud / "ai-llmlocal.service").is_file()  # el archivo vuelve
+    assert st["units"]["ai-llmlocal.service"][1] == "inactive"  # pero no arranca
     assert st["units"]["kb-nightly.timer"][1] == "active"
     assert st["units"]["nueva-cosa.service"][1] == "inactive"  # estaba inactiva: sigue asi
     assert maq.corriendo()["aequitas-vllm"] is False and maq.politicas()["aequitas-vllm"] == "no"
     assert "sudo panic restaura todo si" in out
     assert maq.corre("restaura", "todo") == 0  # `todo` sin `si` tampoco arranca
-    assert maq.estado_shim()["units"]["ai-nemotron.service"][1] == "inactive"
+    assert maq.estado_shim()["units"]["ai-llmlocal.service"][1] == "inactive"
     assert maq.corre("restaura", "todo", "si") == 0
-    assert maq.estado_shim()["units"]["ai-nemotron.service"][1] == "active"
-    assert maq.corriendo() == {"nemotron-server": True, "aequitas-vllm": True,
+    assert maq.estado_shim()["units"]["ai-llmlocal.service"][1] == "active"
+    assert maq.corriendo() == {"llmlocal": True, "aequitas-vllm": True,
                                "aequitas-pg": True, "bolt-test": False}  # bolt-test estaba parado
-    assert maq.politicas() == {"nemotron-server": "no", "aequitas-vllm": "unless-stopped",
+    assert maq.politicas() == {"llmlocal": "no", "aequitas-vllm": "unless-stopped",
                                "aequitas-pg": "unless-stopped", "bolt-test": "always"}
     assert maq.manifiesto()["estado"] == "restaurado" and not maq.marca.exists()
 
@@ -516,7 +516,7 @@ def test_tras_restaurar_otra_pulsacion_abre_manifiesto_nuevo(maq):
 def test_sin_lista_keep_no_toca_nada(maq):
     maq.keep.unlink()
     assert maq.corre() == 2
-    assert (maq.ud / "ai-nemotron.service").exists() and maq.llamadas() == []
+    assert (maq.ud / "ai-llmlocal.service").exists() and maq.llamadas() == []
 
 
 # tiempos ------------------------------------------------------------------
