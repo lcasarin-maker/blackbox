@@ -343,6 +343,31 @@ def _abrir_al_final(ruta: Path):
     return fh, fh.tell(), (stat.st_dev, stat.st_ino)
 
 
+def _reopen_preserving_offset(path: Path, old_file, offset: int):
+    """Continue only when the replacement retains the consumed prefix."""
+    new_file = open(path, "rb")
+    try:
+        info = os.fstat(new_file.fileno())
+        old_file.seek(0)
+        remaining = offset
+        same_prefix = info.st_size >= offset
+        while same_prefix and remaining:
+            chunk_size = min(remaining, 65536)
+            old_chunk = old_file.read(chunk_size)
+            new_chunk = new_file.read(chunk_size)
+            if len(old_chunk) != chunk_size or old_chunk != new_chunk:
+                same_prefix = False
+                break
+            remaining -= chunk_size
+        if not same_prefix:
+            log(f"sample history changed; skipping unverified replacement: {path}")
+        next_offset = offset if same_prefix else info.st_size
+        return new_file, next_offset, (info.st_dev, info.st_ino)
+    except BaseException:
+        new_file.close()
+        raise
+
+
 def procesar_muestra(top0: dict, estado: dict) -> dict:
     """Aplica los dos caminos y la escalada de tres pasos sobre UNA lectura
     de top_rss[0]. Devuelve el estado actualizado. Separado de main() para
@@ -446,8 +471,11 @@ def main() -> int:
                 stat_ruta = ruta_hoy.stat()
                 identidad_ruta = (stat_ruta.st_dev, stat_ruta.st_ino)
                 if identidad_ruta != identidad_archivo:
+                    new_fh, new_offset, new_identity = _reopen_preserving_offset(
+                        ruta_hoy, fh, offset
+                    )
                     fh.close()
-                    fh, offset, identidad_archivo = _abrir_al_final(ruta_hoy)
+                    fh, offset, identidad_archivo = new_fh, new_offset, new_identity
                     if fh:
                         log(f"archivo de muestras reemplazado: {ruta_hoy}")
                 elif stat_ruta.st_size < offset:

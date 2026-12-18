@@ -44,6 +44,7 @@ import importlib.util as util
 import json
 import os
 import signal
+import subprocess
 import sys
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -91,6 +92,60 @@ def _eventos(g):
         return []
     return [json.loads(l) for l in g.EVIDENCIA.read_text(encoding="utf-8").splitlines()
             if l.strip()]
+
+
+def test_replacement_keeps_unread_samples_and_rejects_changed_prefix(g, tmp_path):
+    path = tmp_path / "sample.jsonl"
+    path.write_bytes(b'{"old":1}\n')
+    old, offset, _ = g._abrir_al_final(path)
+    replacement = tmp_path / "next"
+    replacement.write_bytes(b'{"old":1}\n{"new":2}\n{"new":3}\n')
+    os.replace(replacement, path)
+    current, next_offset, _ = g._reopen_preserving_offset(path, old, offset)
+    assert next_offset == offset
+    lines, next_offset = g._lineas_nuevas(current, next_offset)
+    assert lines == ['{"new":2}', '{"new":3}']
+    replacement.write_bytes(b'{"different":true}\n')
+    os.replace(replacement, path)
+    other, next_offset, _ = g._reopen_preserving_offset(path, current, next_offset)
+    assert next_offset == path.stat().st_size
+    assert g._lineas_nuevas(other, next_offset)[0] == []
+    old.close()
+    current.close()
+    other.close()
+
+
+def test_guard_loop_observes_atomic_sample(g, tmp_path, monkeypatch):
+    path = tmp_path / "samples" / "2026-01-01.jsonl"
+    path.parent.mkdir()
+    path.write_text('{"old":true}\n')
+    source = (RUTA.parent / "bb").read_text()
+    start = source.index("_atomic_sample_append_locked() (")
+    end = source.index("\n# Escape dynamic text", start)
+    command = source[start:end] + '\natomic_sample_append "$1" "$2"'
+    observed = []
+    monkeypatch.setattr(g, "SAMPLES_DIR", path.parent)
+    monkeypatch.setattr(g, "log", lambda *_: None)
+    monkeypatch.setattr(g, "protegidos_origen", lambda: "synthetic")
+    monkeypatch.setattr(g.time, "strftime", lambda *_: "2026-01-01")
+    monkeypatch.setattr(g, "_muestra_fresca", lambda _: True)
+    monkeypatch.setattr(g, "_ts_muestra", lambda _: 1)
+    monkeypatch.setattr(g, "_escribir_estado", lambda _: None)
+    monkeypatch.setattr(g, "procesar_muestra", lambda sample, state: observed.append(sample) or {})
+    calls = []
+
+    def tick(_):
+        calls.append(1)
+        if len(calls) == 1:
+            row = json.dumps({"top_rss": [{"pid": 42, "rss_kb": 1}]})
+            subprocess.run(["bash", "-c", command, "test", str(path), row], check=True)
+        else:
+            raise StopIteration
+
+    monkeypatch.setattr(g.time, "sleep", tick)
+    with pytest.raises(StopIteration):
+        g.main()
+    assert observed == [{"pid": 42, "rss_kb": 1}]
 
 
 # ------------------------------------------------------- la escalada, en abstracto

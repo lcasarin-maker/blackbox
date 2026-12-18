@@ -36,6 +36,196 @@ import pytest
 BB = Path(__file__).resolve().parent.parent / "bin" / "bb"
 
 
+def test_escritura_atomica_preserves_previous_bytes_on_write_failure(tmp_path):
+    source = BB.read_text(encoding="utf-8")
+    start = source.index("_atomic_sample_append_locked() (")
+    end = source.index("\n# Escape dynamic text", start)
+    function = source[start:end]
+    destination = tmp_path / "samples.jsonl"
+    original = b'{"old":true}\n'
+    destination.write_bytes(original)
+    destination.chmod(0o640)
+    command = function + '\nulimit -f 1\natomic_sample_append "$1" "$2"'
+    result = subprocess.run(
+        ["bash", "-c", command, "test", str(destination), '{"new":"' + "x" * 8192 + '"}'],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert destination.read_bytes() == original
+
+    result = subprocess.run(
+        ["bash", "-c", function + '\natomic_sample_append "$1" "$2"', "test", str(destination), '{"new":true}'],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+    assert result.returncode == 0
+    assert destination.read_bytes() == original + b'{"new":true}\n'
+    assert destination.stat().st_mode & 0o777 == 0o640
+
+    destination.unlink()
+    result = subprocess.run(
+        ["bash", "-c", function + '\numask 027\natomic_sample_append "$1" "$2"',
+         "test", str(destination), '{"new":true}'],
+        capture_output=True, check=False,
+    )
+    assert result.returncode == 0
+    assert destination.stat().st_mode & 0o777 == 0o640
+
+
+def test_escritura_atomica_serializes_writers_and_rejects_incomplete_file(tmp_path):
+    source = BB.read_text(encoding="utf-8")
+    start = source.index("_atomic_sample_append_locked() (")
+    end = source.index("\n# Escape dynamic text", start)
+    function = source[start:end]
+    destination = tmp_path / "samples.jsonl"
+    command = function + '\natomic_sample_append "$1" "$2"'
+    writers = [
+        subprocess.Popen(
+            ["bash", "-c", command, "test", str(destination), json.dumps({"id": number})],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        )
+        for number in range(8)
+    ]
+    for writer in writers:
+        _, stderr = writer.communicate(timeout=10)
+        assert writer.returncode == 0, stderr
+    assert {json.loads(line)["id"] for line in destination.read_text().splitlines()} == set(range(8))
+
+    destination.write_bytes(b'{"partial":')
+    result = subprocess.run(
+        ["bash", "-c", command, "test", str(destination), '{"next":true}'],
+        capture_output=True, check=False,
+    )
+    assert result.returncode != 0
+    assert destination.read_bytes() == b'{"partial":'
+
+
+def test_escritura_atomica_recovers_interrupted_staging_and_preserves_unknown(tmp_path):
+    source = BB.read_text(encoding="utf-8")
+    start = source.index("_atomic_sample_append_locked() (")
+    end = source.index("\n# Escape dynamic text", start)
+    command = source[start:end] + '\natomic_sample_append "$1" "$2"'
+    destination = tmp_path / "samples.jsonl"
+    destination.write_bytes(b'{"old":true}\n')
+    temporary = tmp_path / "samples.jsonl.bb-sample.pending"
+    temporary.write_text("unrelated data")
+    args = ["bash", "-c", command, "test", str(destination), '{"new":true}']
+    assert subprocess.run(args, capture_output=True, check=False).returncode != 0
+    assert temporary.read_text() == "unrelated data"
+    temporary.unlink()
+
+    shim = tmp_path / "shim"
+    shim.mkdir()
+    marker = tmp_path / "barrier"
+    (shim / "mv").write_text('#!/bin/sh\n/usr/bin/touch "$BARRIER"\nexec /usr/bin/sleep 30\n')
+    (shim / "mv").chmod(0o700)
+    env = dict(os.environ, PATH=f"{shim}:/usr/bin:/bin", BARRIER=str(marker))
+    process = subprocess.Popen(args, env=env, start_new_session=True)
+    try:
+        deadline = time.monotonic() + 5
+        while not marker.exists() and time.monotonic() < deadline:
+            assert process.poll() is None
+            time.sleep(0.01)
+        assert marker.exists()
+    finally:
+        if process.poll() is None:
+            os.killpg(process.pid, signal.SIGKILL)
+        process.wait(timeout=5)
+    assert destination.read_bytes() == b'{"old":true}\n'
+    assert temporary.exists()
+    shared_link = tmp_path / "shared-link"
+    os.link(temporary, shared_link)
+    assert subprocess.run(args, capture_output=True, check=False).returncode != 0
+    assert shared_link.read_bytes() == temporary.read_bytes()
+    shared_link.unlink()
+    assert subprocess.run(args, capture_output=True, check=False).returncode == 0
+    assert destination.read_bytes() == b'{"old":true}\n{"new":true}\n'
+    assert not temporary.exists()
+    temporary.write_text("unrelated after successful write")
+    assert subprocess.run(args, capture_output=True, check=False).returncode != 0
+    assert temporary.read_text() == "unrelated after successful write"
+    temporary.unlink()
+    sentinel = tmp_path / "sentinel"
+    sentinel.write_text("keep")
+    temporary.symlink_to(sentinel)
+    assert subprocess.run(args, capture_output=True, check=False).returncode != 0
+    assert temporary.is_symlink()
+    assert sentinel.read_text() == "keep"
+
+
+def test_escritura_atomica_unidentified_interruption_fails_closed(tmp_path):
+    source = BB.read_text(encoding="utf-8")
+    start = source.index("_atomic_sample_append_locked() (")
+    end = source.index("\n# Escape dynamic text", start)
+    command = source[start:end] + '\natomic_sample_append "$1" "$2"'
+    destination = tmp_path / "samples.jsonl"
+    destination.write_bytes(b'{"old":true}\n')
+    shim = tmp_path / "shim"
+    shim.mkdir()
+    marker = tmp_path / "barrier"
+    (shim / "stat").write_text('#!/bin/sh\n/usr/bin/touch "$BARRIER"\nexec /usr/bin/sleep 30\n')
+    (shim / "stat").chmod(0o700)
+    env = dict(os.environ, PATH=f"{shim}:/usr/bin:/bin", BARRIER=str(marker))
+    args = ["bash", "-c", command, "test", str(destination), '{"new":true}']
+    process = subprocess.Popen(args, env=env, start_new_session=True)
+    try:
+        deadline = time.monotonic() + 5
+        while not marker.exists() and time.monotonic() < deadline:
+            assert process.poll() is None
+            time.sleep(0.01)
+        assert marker.exists()
+    finally:
+        if process.poll() is None:
+            os.killpg(process.pid, signal.SIGKILL)
+        process.wait(timeout=5)
+    temporary = tmp_path / "samples.jsonl.bb-sample.pending"
+    assert temporary.exists()
+    assert subprocess.run(args, capture_output=True, check=False).returncode != 0
+    assert destination.read_bytes() == b'{"old":true}\n'
+    assert temporary.exists()
+
+
+def test_escritura_atomica_special_lock_fails_without_blocking(tmp_path):
+    source = BB.read_text(encoding="utf-8")
+    start = source.index("_atomic_sample_append_locked() (")
+    end = source.index("\n# Escape dynamic text", start)
+    command = source[start:end] + '\natomic_sample_append "$1" "$2"'
+    destination = tmp_path / "samples.jsonl"
+    os.mkfifo(tmp_path / "samples.jsonl.lock")
+    result = subprocess.run(
+        ["bash", "-c", command, "test", str(destination), '{"new":true}'],
+        capture_output=True, check=False, timeout=1,
+    )
+    assert result.returncode != 0
+    assert not destination.exists()
+    assert b"sample lock is not a regular file" in result.stderr
+
+
+@pytest.mark.parametrize("boundary", ["    fd = os.open(", "    fcntl.flock(fd, fcntl.LOCK_EX)"])
+def test_escritura_atomica_lock_swapped_to_fifo_fails_without_blocking(tmp_path, boundary):
+    source = BB.read_text(encoding="utf-8")
+    start = source.index("_atomic_sample_append_locked() (")
+    end = source.index("\n# Escape dynamic text", start)
+    function = source[start:end]
+    assert function.count(boundary) == 1
+    function = function.replace(boundary, '    os.unlink(path)\n    os.mkfifo(path)\n' + boundary)
+    destination = tmp_path / "samples.jsonl"
+    (tmp_path / "samples.jsonl.lock").write_text("")
+    result = subprocess.run(
+        ["bash", "-c", function + '\natomic_sample_append "$1" "$2"',
+         "test", str(destination), '{"new":true}'],
+        capture_output=True, check=False, timeout=2,
+    )
+    assert result.returncode != 0
+    assert not destination.exists()
+    expected_error = (b"sample lock is not a regular file" if "os.open" in boundary
+                      else b"sample lock changed while acquiring it")
+    assert expected_error in result.stderr
+
+
 def correr(args, datos=None, extra_env=None, timeout=120):
     env = dict(os.environ)
     if datos is not None:
