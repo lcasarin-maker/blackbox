@@ -4,8 +4,8 @@
 The L3 contract (see README.md): a stable OpenAI-compatible endpoint at
 http://127.0.0.1:8000/v1, fail-closed (loopback only), one model served at
 a time today. Swapping the serving engine or model is meant to be "edit
-active_engine.json, restart the service" — no consumer (Aequitas_OS,
-Office2Office, Antigravity) should ever need to change anything.
+active_engine.json, restart the service" — no consumer (local apps,
+Antigravity) should ever need to change anything.
 
 This script is the thing that makes that true: it reads active_engine.json
 and execs the right `docker run` for it, instead of a systemd unit file

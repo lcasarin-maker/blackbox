@@ -13,7 +13,7 @@
   "CUDA_COREDUMP_FILE": "/models/_coredumps/vllm_%h_%p_%t"
  },
  "extra_volumes": [
-  "/srv/ai/models/_atlas_gateway/inkling_renderer_atlas.py:/usr/local/lib/python3.14/dist-packages/vllm/renderers/inkling.py:ro"
+  "/srv/ai/models/_local_gateway/inkling_renderer.py:/usr/local/lib/python3.14/dist-packages/vllm/renderers/inkling.py:ro"
  ],
  "gpu_memory_utilization": 0.35,
  "max_model_len": 262144,

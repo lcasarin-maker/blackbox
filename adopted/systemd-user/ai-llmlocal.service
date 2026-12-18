@@ -1,5 +1,5 @@
 [Unit]
-Description=Atlas local LLM gateway (engine/model driven by /srv/ai/gateway/active_engine.json — currently vLLM/nemotron-3.5-bolt served as llmlocal; unit name kept for continuity, see /srv/ai/gateway/README.md)
+Description=Blackbox local LLM gateway (engine/model driven by /srv/ai/gateway/active_engine.json — currently vLLM/nemotron-3.5-bolt served as llmlocal; unit name kept for continuity, see /srv/ai/gateway/README.md)
 
 [Service]
 ExecStartPre=-/usr/bin/docker rm -f llmlocal

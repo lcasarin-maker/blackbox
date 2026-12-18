@@ -2,7 +2,7 @@
 
 Orden obligatorio: integrar primero blackbox a `master` (el `bin/bb` y `bin/bb-vigilante-motor` nuevos
 llaman a `ai-llmlocal.service`) y después ejecutar los pasos. Ningún paso requiere sudo: las units son de
-usuario y `/srv/ai/gateway` pertenece a `lcasarin`. Si `docker` pide sudo, usa `sudo` sólo en ese comando.
+usuario y `/srv/ai/gateway` pertenece a `@BB_USUARIO@`. Si `docker` pide sudo, usa `sudo` sólo en ese comando.
 
 Variables (ejecutar una vez en la misma terminal):
 

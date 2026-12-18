@@ -12,8 +12,8 @@ editing the unit file and knowing that engine's flag syntax by hand.
   (see H4 in the project plan: every AI service on this box binds to
   `127.0.0.1`, external reachability is Netbird's job, not this gateway's).
 - **One model served at a time today.** `active_engine.json` names it.
-- **Consumers never change.** Aequitas_OS, Office2Office, Antigravity,
-  `ai_top_atom_dgxspark` itself — all point at `127.0.0.1:8000/v1` and a
+- **Consumers never change.** Local apps, Antigravity, the host
+  itself — all point at `127.0.0.1:8000/v1` and a
   fixed `served_model_name`. Swapping the engine or model behind that address
   is this gateway's problem, not theirs.
 
@@ -30,7 +30,7 @@ este mismo README declara arriba ("Loopback only, never `0.0.0.0`"). Medido el
 2026-07-30: `ss -tlnp` mostraba `LISTEN 0.0.0.0:8000`. Cambiado a
 `"host": "127.0.0.1"`. Evidencia de que es seguro: todas las conexiones
 establecidas al puerto 8000 en ese momento venían de `127.0.0.1`, y ningún
-consumidor del repo referencia `192.168.100.10:8000`.
+consumidor del repo referencia `198.51.100.10:8000`.
 
 ### 2. `VLLM::EngineCore` en un puerto alto — NO tiene arreglo por configuración
 
@@ -42,7 +42,7 @@ API ni de ZMQ**: es el `TCPStore` de `torch.distributed`. Traza exacta:
 - `vllm/v1/executor/uniproc_executor.py:73` (la ruta de TP=1, la nuestra) hace
   `get_distributed_init_method(get_ip(), get_open_port())`.
 - Eso produce `tcp://<IP>:<puerto>`, confirmado en el journal del servicio:
-  `parallel_state.py:1607 ... distributed_init_method=tcp://192.168.100.10:33011`
+  `parallel_state.py:1607 ... distributed_init_method=tcp://198.51.100.10:33011`
   — puerto idéntico al listener wildcard del EngineCore.
 - `torch.distributed.init_process_group(init_method=...)` levanta ahí un
   `TCPStore` maestro.
