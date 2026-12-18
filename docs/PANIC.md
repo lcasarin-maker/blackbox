@@ -15,8 +15,8 @@ los pasos de `sudo panic`.
 
 ## Antes de recuperar un fallo de GPU o pantalla
 
-Si la interfaz se congela o el equipo arranca con pantalla negra y la Atom aún responde, entra por SSH
-desde otro equipo y ejecuta esto **en la Atom, durante el arranque que falla**, antes de `sudo panic`,
+Si la interfaz se congela o el equipo arranca con pantalla negra y el equipo aún responde, entra por SSH
+desde otro equipo y ejecuta esto **en el equipo afectado, durante el arranque que falla**, antes de `sudo panic`,
 de reiniciar la sesión gráfica o de volver a arrancar:
 
 ```sh
@@ -29,7 +29,7 @@ Conserva `nvidia-bug-report.log.gz` en ese directorio privado. Si el comando se 
 archivo parcial que haya generado y continúa la recuperación. Revisa y elimina los datos privados
 de una copia antes de adjuntarla a un issue. [Guía de NVIDIA para reportar fallos en Linux](https://forums.developer.nvidia.com/t/if-you-have-a-problem-please-read-this-first/27131).
 
-Si la Atom tampoco responde por SSH y no hay consola, continúa la recuperación. Después, identifica
+Si el equipo tampoco responde por SSH y no hay consola, continúa la recuperación. Después, identifica
 el arranque fallido con `journalctl --list-boots` y conserva su journal. Cualquier informe generado
 después del reinicio corresponde al arranque desde el que se ejecutó el comando.
 
