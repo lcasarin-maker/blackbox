@@ -1,0 +1,9 @@
+# Sealed product intent; edits need a human vote and a new ApprovalReceipt (janos drift-seal).
+id = "blackbox"
+one_liner = "Prevention, diagnosis and recovery for NVIDIA GB10-class AI workstations."
+non_goals = ["hardware-agnostic desktop monitoring", "unbounded interventions without forensic capture"]
+ratchet_src_loc = 0
+ratchet_tolerance_loc = 50
+max_file_loc = 2000
+forbidden_globs = ["**/*.bak", "**/*.orig", "**/.env"]
+allowed_new_crates = []

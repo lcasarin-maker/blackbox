@@ -951,6 +951,8 @@
       "hooks": [
         "ci"
       ]
-    }
+    },
+    {"id": "drift-check-pre-commit", "argv": ["sh", "-c", "bin=\"${JANOS_BIN:-}\"; [ -x \"$bin\" ] || bin=\"$(command -v janos 2>/dev/null || true)\"; [ -x \"$bin\" ] || for c in ./target/debug/janos \"$HOME/projects/delfos/target/release/janos\" \"$HOME/projects/delfos/target/debug/janos\"; do [ -x \"$c\" ] && bin=\"$c\" && break; done; [ -x \"$bin\" ] || { echo \"COULD_NOT_RUN: janos binary not found (set JANOS_BIN)\" >&2; exit 2; }; exec \"$bin\" drift-check --intent INTENT.toml --repo . --hook pre-commit"], "timeout_ms": 120000, "cache": false, "git_context": true, "read_only": true, "inherit_env": ["JANOS_BIN"], "hooks": ["pre-commit"], "could_not_run_exit_codes": [2]},
+    {"id": "drift-check", "argv": ["sh", "-c", "bin=\"${JANOS_BIN:-}\"; [ -x \"$bin\" ] || bin=\"$(command -v janos 2>/dev/null || true)\"; [ -x \"$bin\" ] || for c in ./target/debug/janos \"$HOME/projects/delfos/target/release/janos\" \"$HOME/projects/delfos/target/debug/janos\"; do [ -x \"$c\" ] && bin=\"$c\" && break; done; [ -x \"$bin\" ] || { echo \"COULD_NOT_RUN: janos binary not found (set JANOS_BIN)\" >&2; exit 2; }; exec \"$bin\" drift-check --intent INTENT.toml --repo . --hook full"], "timeout_ms": 120000, "cache": false, "git_context": true, "read_only": true, "inherit_env": ["JANOS_BIN"], "hooks": ["pre-push", "ci"], "could_not_run_exit_codes": [2]}
   ]
 }
