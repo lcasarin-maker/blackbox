@@ -952,7 +952,51 @@
         "ci"
       ]
     },
-    {"id": "drift-check-pre-commit", "argv": ["sh", "-c", "bin=\"${JANOS_BIN:-}\"; [ -x \"$bin\" ] || bin=\"$(command -v janos 2>/dev/null || true)\"; [ -x \"$bin\" ] || for c in ./target/debug/janos \"$HOME/projects/delfos/target/release/janos\" \"$HOME/projects/delfos/target/debug/janos\"; do [ -x \"$c\" ] && bin=\"$c\" && break; done; [ -x \"$bin\" ] || { echo \"COULD_NOT_RUN: janos binary not found (set JANOS_BIN)\" >&2; exit 2; }; exec \"$bin\" drift-check --intent INTENT.toml --repo . --hook pre-commit"], "timeout_ms": 120000, "cache": false, "git_context": true, "read_only": true, "inherit_env": ["JANOS_BIN"], "hooks": ["pre-commit"], "could_not_run_exit_codes": [2]},
-    {"id": "drift-check", "argv": ["sh", "-c", "bin=\"${JANOS_BIN:-}\"; [ -x \"$bin\" ] || bin=\"$(command -v janos 2>/dev/null || true)\"; [ -x \"$bin\" ] || for c in ./target/debug/janos \"$HOME/projects/delfos/target/release/janos\" \"$HOME/projects/delfos/target/debug/janos\"; do [ -x \"$c\" ] && bin=\"$c\" && break; done; [ -x \"$bin\" ] || { echo \"COULD_NOT_RUN: janos binary not found (set JANOS_BIN)\" >&2; exit 2; }; exec \"$bin\" drift-check --intent INTENT.toml --repo . --hook full"], "timeout_ms": 120000, "cache": false, "git_context": true, "read_only": true, "inherit_env": ["JANOS_BIN"], "hooks": ["pre-push", "ci"], "could_not_run_exit_codes": [2]}
+    {
+      "id": "drift-check-pre-commit",
+      "argv": [
+        "python3",
+        "-B",
+        "-c",
+        "import os, pwd, shutil, subprocess, sys\nfrom pathlib import Path\nhome = Path(pwd.getpwuid(os.getuid()).pw_dir)\ncands = [os.environ.get('JANOS_BIN', ''), shutil.which('janos') or '', './target/release/janos', './target/debug/janos', str(home / '.local/bin/janos'), str(home / 'data/delfos/bin/janos'), str(home / 'projects/delfos/target/release/janos'), str(home / 'projects/delfos/target/debug/janos')]\nfor c in cands:\n    if c and os.path.isfile(c) and os.access(c, os.X_OK):\n        r = subprocess.run([c, 'drift-check', '--help'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)\n        if r.returncode == 0:\n            os.execv(c, [c, 'drift-check', '--intent', 'INTENT.toml', '--repo', '.', '--hook', 'pre-commit'])\nprint('COULD_NOT_RUN: janos binary with drift-check not found', file=sys.stderr)\nsys.exit(2)"
+      ],
+      "timeout_ms": 120000,
+      "cache": false,
+      "git_context": true,
+      "read_only": true,
+      "hooks": [
+        "pre-commit"
+      ],
+      "could_not_run_exit_codes": [
+        2,
+        126,
+        127
+      ]
+    },
+    {
+      "id": "drift-check",
+      "argv": [
+        "python3",
+        "-B",
+        "-c",
+        "import os, pwd, shutil, subprocess, sys\nfrom pathlib import Path\nhome = Path(pwd.getpwuid(os.getuid()).pw_dir)\ncands = [os.environ.get('JANOS_BIN', ''), shutil.which('janos') or '', './target/release/janos', './target/debug/janos', str(home / '.local/bin/janos'), str(home / 'data/delfos/bin/janos'), str(home / 'projects/delfos/target/release/janos'), str(home / 'projects/delfos/target/debug/janos')]\nfor c in cands:\n    if c and os.path.isfile(c) and os.access(c, os.X_OK):\n        r = subprocess.run([c, 'drift-check', '--help'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)\n        if r.returncode == 0:\n            os.execv(c, [c, 'drift-check', '--intent', 'INTENT.toml', '--repo', '.', '--hook', 'full'])\nprint('COULD_NOT_RUN: janos binary with drift-check not found', file=sys.stderr)\nsys.exit(2)"
+      ],
+      "timeout_ms": 120000,
+      "cache": false,
+      "git_context": true,
+      "read_only": true,
+      "hooks": [
+        "pre-push",
+        "ci"
+      ],
+      "could_not_run_exit_codes": [
+        2,
+        126,
+        127
+      ],
+      "env": {
+        "TEMIS_LAYER_EXCEPTION": "cache: false and no change selection because drift-check verifies INTENT.toml, receipt, total src/ LOC ratchet, fork distance and full diff across the repository on every push."
+      }
+    }
   ]
 }
