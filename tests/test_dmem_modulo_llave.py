@@ -320,7 +320,9 @@ def test_la_unidad_de_la_guardia_pasa_systemd_analyze_verify(tmp_path: Path):
     u = tmp_path / "bb-dmem-guardia.service"
     u.write_text(_unidad_generada() + "\n", encoding="utf-8")
     r = subprocess.run(["systemd-analyze", "verify", str(u)], capture_output=True, text=True, timeout=60, check=False)
-    assert r.stdout + r.stderr == ""
+    # verify also loads the host's units; only lines about this unit count.
+    own = [line for line in (r.stdout + r.stderr).splitlines() if u.name in line]
+    assert (r.returncode, own) == (0, [])
     u.write_text(_unidad_generada().replace("TimeoutStartSec", "TimeoutStarSec") + "\n", encoding="utf-8")
     r = subprocess.run(["systemd-analyze", "verify", str(u)], capture_output=True, text=True, timeout=60, check=False)
     assert "Unknown key name 'TimeoutStarSec'" in r.stdout + r.stderr  # control negativo: el criterio puede fallar

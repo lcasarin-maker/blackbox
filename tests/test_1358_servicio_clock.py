@@ -131,8 +131,12 @@ def test_bb_sample_incluye_resultado_cuando_sonda_loopback_esta_habilitada(tmp_p
     bindir = tmp_path / "bin"
     bindir.mkdir()
     fake_python = bindir / "python3"
-    fake_python.write_text("#!/bin/sh\nprintf '%s\\n' '{\"estado\":\"TIMEOUT\",\"ms\":100}'\n",
-                           encoding="utf-8")
+    # Fake only the probe: bb also uses python3 to write the sample. The shebang is
+    # bash because dash drops the bash function bb exports to that writer.
+    fake_python.write_text(
+        "#!/bin/bash\ncase \"$1\" in\n"
+        "  *service_probe.py) printf '%s\\n' '{\"estado\":\"TIMEOUT\",\"ms\":100}' ;;\n"
+        f"  *) exec {sys.executable} \"$@\" ;;\nesac\n", encoding="utf-8")
     fake_python.chmod(0o755)
     env = dict(os.environ, BLACKBOX_DATA=str(tmp_path / "data"),
                BB_SSH_PROBE_PORT="2222", PATH=f"{bindir}:{os.environ['PATH']}")
