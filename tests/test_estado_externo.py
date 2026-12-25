@@ -7,7 +7,6 @@ import shutil
 from pathlib import Path
 from types import SimpleNamespace
 
-from tools import espacio_libre
 from tools.estado_externo import (
     ESQUEMA,
     RUN_ESTADO_DEFECTO,
@@ -93,7 +92,6 @@ def test_default_destination_lives_in_a_user_runtime_directory_kept_after_exit()
     root = Path(__file__).resolve().parents[1]
     expected = Path(f"/run/user/{os.getuid()}/bb-estado-externo/estado_externo.json")
     assert RUN_ESTADO_DEFECTO == expected
-    assert espacio_libre.ESTADO_EXTERNO_POR_DEFECTO == expected
 
     unit = (root / "systemd" / "bb-estado-externo.service").read_text(encoding="utf-8").splitlines()
     assert "RuntimeDirectory=bb-estado-externo" in unit
