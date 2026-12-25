@@ -976,3 +976,19 @@ def test_calentamiento_warmup_ab_busy_gpu_fails_without_loading(monkeypatch: pyt
     assert output["veredicto"].startswith("COULD_NOT_RUN: GPU occupied")
     assert output["could_not_run"] == 10 and "pid 123 (gpu-client, 256 MiB)" in output["no_corrio"][0]["motivo"]
     assert calls == []
+
+
+def test_calentamiento_ab_negative_n_never_reports_a_negative_count() -> None:
+    res = r.ab(-1, mide=_mide_falso([], [], []))
+    assert res["could_not_run"] == 0 and res["veredicto"].startswith("COULD_NOT_RUN: n=-1")
+
+
+def test_calentamiento_ab_unknown_gpu_state_is_could_not_run_without_loading(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    calls: list[int] = []
+    monkeypatch.setattr(r, "ocupantes", lambda: None)
+    monkeypatch.setattr(r, "prueba", lambda calentamiento=0: calls.append(calentamiento) or {"estado": "SANO", "tflops": 77.0, "tflops_valido": True})
+
+    assert r.main(["--ab", "3"]) == 2
+    output = json.loads(capsys.readouterr().out)
+    assert output["veredicto"] == f"COULD_NOT_RUN: {r.SIN_CONSULTA}" and output["could_not_run"] == 6
+    assert calls == []

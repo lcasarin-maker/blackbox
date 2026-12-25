@@ -9,7 +9,9 @@ severity: P3
 origin: asserted
 satd_family: BLIND_INSTRUMENT
 created: 2026-10-26
-close_check: {"cmd": "python3 -m pytest -q tests/test_reloj_atascado.py -k \"calentamiento\" && grep -qx ab_calentamiento_medido tasks/evidence/FEATURE-RELOJ-PRUEBA-CALENTAMIENTO-ANTES-DE-MEDIR-01/ab.txt", "expect": "exit_zero", "porque": "Especificacion pendiente, no prueba existente: exige que los TFLOP/s excluyan la fase de calentamiento y que la ficha cargue la medicion A/B real (con y sin calentamiento) o declare could_not_run. 2026-10-30: las pruebas de calentamiento ya pasan (el codigo existe) pero la ficha exige el A/B real con la GPU libre; se exige tambien ab.txt con la salida literal de `bb reloj --ab 5` y la linea ab_calentamiento_medido."}
+efecto: real
+owns: ["tools/reloj_atascado.py", "tests/test_reloj_atascado.py", "tasks/backlog/FEATURE-RELOJ-PRUEBA-CALENTAMIENTO-ANTES-DE-MEDIR-01.md", "tasks/evidence/FEATURE-RELOJ-PRUEBA-CALENTAMIENTO-ANTES-DE-MEDIR-01/**"]
+close_check: {"cmd": "python3 -m pytest -q tests/test_reloj_atascado.py -k calentamiento && sed -n '/^{/,/^}/p' tasks/evidence/FEATURE-RELOJ-PRUEBA-CALENTAMIENTO-ANTES-DE-MEDIR-01/ab.txt | jq -es 'length == 1 and (.[0] | (.veredicto == \"SESGO_MEDIDO\" or .veredicto == \"DENTRO_DE_LA_DISPERSION\") and .could_not_run == 0 and .no_corrio == [] and .n >= 3 and (.sin.tflops | length) == .n and (.con.tflops | length) == .n)'", "expect": "exit_zero", "porque": "Exige las pruebas del instrumento y el A/B real: lee el unico bloque JSON de ab.txt (salida literal de `bb reloj --ab 5`) y pide veredicto SESGO_MEDIDO o DENTRO_DE_LA_DISPERSION, sin corridas fallidas y con n cifras por brazo. COULD_NOT_RUN, sin JSON o con dos bloques sale en rojo."}
 ---
 
 ## Origen
@@ -76,3 +78,16 @@ Corregir antes de cerrar esta ficha (el A/B `bb reloj --ab 5` con GPU libre sigu
 - `tools/reloj_atascado.py`, `ab()`: el segundo `if n < AB_MINIMO` es inalcanzable.
 - `ab()` con `n < 0` devuelve un `could_not_run` negativo.
 - Falta prueba del preflight con `ocupantes()` igual a `None`.
+
+## Correcciones 2026-12-25 (sigue ABIERTA: falta el A/B real)
+
+Resueltos los pendientes de la revisión ciega 2026-12-03:
+
+- `ab()`: retirado el segundo `if n < AB_MINIMO`, que era inalcanzable.
+- `ab()` con `n < 0`: `could_not_run` es 0 y el veredicto sigue siendo `COULD_NOT_RUN`.
+- Añadida la prueba del preflight con `ocupantes()` igual a `None`. La guarda ya existía, así que pasa en la base; su control
+  negativo es la mutación que trata `None` como GPU libre.
+- `close_check` endurecido: ya no usa la línea marcador. Lee el JSON de `ab.txt`. Para medir, reemplazar `ab.txt` con la
+  salida de `bb reloj --ab 5` (un solo bloque JSON; puede llevar líneas de texto alrededor).
+
+Límite: el `close_check` valida el contenido, no la procedencia; un JSON completo escrito a mano también pasaría.

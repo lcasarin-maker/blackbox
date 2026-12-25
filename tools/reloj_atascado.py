@@ -294,7 +294,7 @@ def ab(n: int, mide: Callable[..., dict[str, Any]] | None = None) -> dict[str, A
     COULD_NOT_RUN, nunca una cifra. Con todo valido: SESGO_MEDIDO si la diferencia de medianas supera el mayor rango
     (max - min) de los dos brazos, DENTRO_DE_LA_DISPERSION si no. Carga la GPU ~2n x 15 s."""
     if n < AB_MINIMO:
-        return {"n": n, "calentamiento_matmuls": CALENTAMIENTO_MATMULS, "could_not_run": 2 * n, "no_corrio": [],
+        return {"n": n, "calentamiento_matmuls": CALENTAMIENTO_MATMULS, "could_not_run": 2 * max(n, 0), "no_corrio": [],
                 "veredicto": f"COULD_NOT_RUN: n={n} < {AB_MINIMO}; sin dispersion medible"}
     if mide is None:
         ajenos = ocupantes()
@@ -317,8 +317,6 @@ def ab(n: int, mide: Callable[..., dict[str, Any]] | None = None) -> dict[str, A
     out: dict[str, Any] = {"n": n, "calentamiento_matmuls": CALENTAMIENTO_MATMULS, "could_not_run": len(no_corrio), "no_corrio": no_corrio}
     for brazo, xs in brazos.items():
         out[brazo] = {"tflops": xs, "mediana": statistics.median(xs) if xs else None, "rango": round(max(xs) - min(xs), 2) if xs else None}
-    if n < AB_MINIMO:
-        return {**out, "veredicto": f"COULD_NOT_RUN: n={n} < {AB_MINIMO}; sin dispersion medible"}
     if no_corrio:
         return {**out, "veredicto": f"COULD_NOT_RUN: {len(no_corrio)} de {2 * n} corridas sin TFLOP/s validos (GPU ocupada o carga que no corrio)"}
     dif = round(out["con"]["mediana"] - out["sin"]["mediana"], 2)

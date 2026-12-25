@@ -1,0 +1,12 @@
+# base b6a5c8f62b180ef376261a65283f38b9682549a6, new tests added, tool unchanged (rc=1)
+$ python3 -m pytest -q -p no:cacheprovider tests/test_reloj_atascado.py
+........................................................................ [ 83%]
+............F.                                                           [100%]
+=================================== FAILURES ===================================
+_______ test_calentamiento_ab_negative_n_never_reports_a_negative_count ________
+tests/test_reloj_atascado.py:983: in test_calentamiento_ab_negative_n_never_reports_a_negative_count
+    assert res["could_not_run"] == 0 and res["veredicto"].startswith("COULD_NOT_RUN: n=-1")
+E   assert (-2 == 0)
+=========================== short test summary info ============================
+FAILED tests/test_reloj_atascado.py::test_calentamiento_ab_negative_n_never_reports_a_negative_count
+1 failed, 85 passed in 2.42s
