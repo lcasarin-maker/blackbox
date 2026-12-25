@@ -1,0 +1,27 @@
+# Comprobaciones del candidato corregido (2026-12-25). Rutas personales redactadas.
+# cargo test --locked --test disco_vigilante; python3 -m pytest -q tests/test_estado_externo.py  (vía heavy_job)
+
+running 9 tests
+test impossible_measurement_is_declared_and_fails ... ok
+test channel_address_goes_on_stdin_only ... ok
+test review_code_has_no_call_that_removes_or_truncates ... ok
+test a_review_cut_by_time_says_it_is_partial ... ok
+test notice_goes_before_the_report_and_a_failed_review_is_retried_silently ... ok
+test review_ranks_by_size_and_leaves_the_tree_untouched ... ok
+test undelivered_notice_is_retried_and_dry_run_keeps_no_state ... ok
+test under_seven_days_raises_the_level_once ... ok
+test hysteresis_gives_one_notice_per_level_change ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+
+test exit=0
+...                                                                      [100%]
+3 passed in 0.18s
+pytest exit=0
+   Compiling blackbox-captura v0.1.0 (~/orca/workspaces/blackbox/limpet)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.89s
+     Running tests/disco_vigilante.rs (target/debug/deps/disco_vigilante-1f2ec5e86c35c8c8)
+# $ python3 -m tools.inventario --check
+[inventario] HALLAZGOS: 0
+[inventario] OK: los dos inventarios describen el repo y la maquina.
+# close_check: la línea de cargo test de arriba, más la ausencia de los tres módulos (commit 2272f774).

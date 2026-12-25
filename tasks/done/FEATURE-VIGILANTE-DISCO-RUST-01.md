@@ -3,7 +3,8 @@ id: FEATURE-VIGILANTE-DISCO-RUST-01
 kind: feature
 domain: DISCO
 title: "Vigilante de disco en Rust con revisión de limpieza de sólo lectura (lista para activar)"
-status: open
+status: done
+closed_at: 2026-12-25
 created: 2026-12-25
 efecto: codigo
 activacion: FEATURE-VIGILANTE-DISCO-RUST-01-ACTIVAR-01
@@ -38,7 +39,7 @@ Voto de Luis 2026-12-25 (Continuidad `8c91e1163059fda9a2591242`): rehacer en Rus
 
 ## Límites
 
-- En la corrida real del 2026-12-25 la revisión agotó los 10 min: el informe salió parcial y no garantiza incluir lo más grande (`tasks/evidence/FEATURE-VIGILANTE-DISCO-RUST-01/real-run.txt`).
+- La revisión sigue parcial: en la corrida real del 2026-12-25 agotó los 30 min tras recorrer el 34.5 % de los bytes usados (18 rutas sin permiso), así que no garantiza incluir lo más grande. La corrida anterior, de 10 min, también salió parcial (`tasks/evidence/FEATURE-VIGILANTE-DISCO-RUST-01/real-run.txt`).
 - `huggingface` queda como «requiere decisión».
 - Lo que el usuario no puede leer queda fuera del informe, que se declara parcial.
 - Si el disco está tan lleno que no se puede guardar el estado, el aviso puede repetirse cada 15 min.
