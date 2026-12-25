@@ -1,0 +1,56 @@
+---
+id: DEBT-NETCONSOLE-ARRANQUE-SIN-PRUEBA-DE-ARRANQUE-01
+kind: task
+domain: SYSTEM
+title: "netconsole-arranque esta aplicada pero no probada en un arranque real: hasta el proximo reinicio la ATOM corre SIN netconsole"
+status: done
+closed_at: 2026-12-25
+efecto: real
+owns:
+  - tasks/done/DEBT-NETCONSOLE-ARRANQUE-SIN-PRUEBA-DE-ARRANQUE-01.md
+  - tasks/evidence/DEBT-NETCONSOLE-ARRANQUE-SIN-PRUEBA-DE-ARRANQUE-01/**
+etapa: "4"
+severity: P1
+origin: split
+split_from: DEBT-OBSERVADORES-CONSTRUIDOS-SIN-INSTALAR-01
+created: 2026-11-16
+close_check: {"ejercita": "real", "cmd": "journalctl -k -b -o short-monotonic --no-pager | grep -iE 'netconsole: network logging started' | grep -qE '^\\[ *([0-9]|1[0-9])\\.[0-9]+\\]'", "expect": "exit_zero", "porque": "Pasa solo cuando el arranque en curso inicio netconsole en los primeros 19 s (desde el initramfs). Control negativo medido 2026-11-16: con el runtime, el mensaje salia a 27.9 s y este mismo comando da rc=1."}
+---
+
+## Que falta
+
+Luis aplico `netconsole-arranque` el 2026-11-16 retirando antes el runtime. Efecto: hasta el proximo reinicio no hay netconsole
+(la Dell no recibe el kernel). Riesgos declarados en `adopted/opt-in/LEEME.md` sin verificar: `r8127` y netpoll desde el initramfs
+(un netpoll roto puede colgar un printk); el initramfs puede cargar netconsole antes de que udev renombre `enP7s7` y el destino
+no nacer (`netconsole: <if> doesn't exist`).
+
+## Prueba
+
+Tras el primer reinicio en 6.17.0-1032: (1) el close_check de arriba; (2) la Dell recibe lineas del arranque (`netconsole-atom.log`);
+(3) `journalctl -k -b | grep -i netconsole` sin `doesn't exist`. Si falla: `sudo bash tools/opt_in_captura.sh retrocede netconsole-arranque`
+y reaplicar `netconsole-runtime`. Salida de emergencia: `adopted/opt-in/LEEME.md` (las entradas recovery de GRUB no llevan la capa).
+
+## Voto de Luis 2026-11-26 (/vote): ejecutar al cerrar la sesión actual de Orca
+
+- **Decidido:** dejar los comandos listos para ejecutarlos al cerrar la sesión de Orca.
+- **Motivo:** evitar matar la sesión actual de `orca-ide` mientras se trabaja; se ejecuta en el próximo cierre/reinicio.
+- **Descartado:** posponer sin fecha conservando el uptime actual sin probar `netconsole`, `watchdog` ni `bb reloj --ab 3`.
+
+## Resultado 2026-12-25 (arranque en curso, iniciado 2026-12-15 22:49)
+
+El arranque comprobado corre `7.0.0-1025-nvidia`, no el 6.17.0-1032 que cita «Prueba».
+Recibos en `tasks/evidence/DEBT-NETCONSOLE-ARRANQUE-SIN-PRUEBA-DE-ARRANQUE-01/`.
+
+1. close_check literal: `rc=0`; la línea es `[    7.892541] ... netconsole: network logging started`.
+2. `journalctl -k -b | grep -i netconsole`: cero líneas con `doesn't exist`.
+3. La Dell recibió líneas en formato netconsole de este arranque en `netconsole-atom.log` (líneas 673799, 673802 y 673805),
+   con la misma marca monotónica que el journal local (9.372225 s, 9.372905 s, 9.386879 s).
+
+Observaciones:
+
+- El MAC local `ff:ff:...` del registro no impide la entrega, porque la Dell recibió las líneas; el destino configurado es
+  unicast. No se registra como defecto. Inferencia sin comprobar en el fuente: al ligar por nombre de interfaz, ese campo no se usa.
+- Cobertura menor que «el arranque entero»: netconsole arranca a 7.89 s tras `timeout waiting for carrier` y el enlace sube a
+  8.25 s; la primera línea cruda localizada en la Dell es de 9.37 s. No se ha demostrado entrega de nada anterior al enlace.
+- La Dell recibe además en el mismo puerto las líneas con formato syslog; `journal-udp-forward.service` está activo y se
+  describe como reenvío del journal a la Dell. No cuentan para el criterio 3.
