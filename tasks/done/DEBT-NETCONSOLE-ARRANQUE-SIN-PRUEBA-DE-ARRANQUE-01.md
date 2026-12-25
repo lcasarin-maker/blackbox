@@ -9,6 +9,8 @@ efecto: real
 owns:
   - tasks/done/DEBT-NETCONSOLE-ARRANQUE-SIN-PRUEBA-DE-ARRANQUE-01.md
   - tasks/evidence/DEBT-NETCONSOLE-ARRANQUE-SIN-PRUEBA-DE-ARRANQUE-01/**
+  - adopted/opt-in/LEEME.md
+  - tools/opt_in_captura.sh
 etapa: "4"
 severity: P1
 origin: split
@@ -52,5 +54,6 @@ Observaciones:
   unicast. No se registra como defecto. Inferencia sin comprobar en el fuente: al ligar por nombre de interfaz, ese campo no se usa.
 - Cobertura menor que «el arranque entero»: netconsole arranca a 7.89 s tras `timeout waiting for carrier` y el enlace sube a
   8.25 s; la primera línea cruda localizada en la Dell es de 9.37 s. No se ha demostrado entrega de nada anterior al enlace.
+  El texto de `adopted/opt-in/LEEME.md` y de `tools/opt_in_captura.sh` que prometía el arranque entero quedó corregido.
 - La Dell recibe además en el mismo puerto las líneas con formato syslog; `journal-udp-forward.service` está activo y se
   describe como reenvío del journal a la Dell. No cuentan para el criterio 3.
