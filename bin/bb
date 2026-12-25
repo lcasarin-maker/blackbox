@@ -527,7 +527,7 @@ psi_campo() { # recurso, linea(some|full), clave(avg10|avg60) -> valor o ""
 GATEWAY_URL="${BLACKBOX_GATEWAY_URL:-http://127.0.0.1:8000/v1/models}"
 GATEWAY_CHAT="${BLACKBOX_GATEWAY_CHAT:-http://127.0.0.1:8000/v1/chat/completions}"
 MOTOR_UNIDAD="${BLACKBOX_MOTOR_UNIDAD:-ai-llmlocal.service}"
-MOTOR_CONFIG="${BLACKBOX_MOTOR_CONFIG:-/srv/Atlas/gateway/active_engine.json}"  # el gateway vive en /srv/Atlas desde DGX-703; /srv/ai/gateway ya no existe
+MOTOR_CONFIG="${BLACKBOX_MOTOR_CONFIG:-/srv/ai/gateway/active_engine.json}"  # el gateway vive en /srv/ai/gateway
 MOTOR_VOLCADOS="${BLACKBOX_MOTOR_VOLCADOS:-/srv/ai/models/_coredumps}"
 
 gateway_modelo() { # -> nombre del modelo servido, o "" si no responde
@@ -3145,8 +3145,8 @@ cmd_drift() {
   local srv="${BLACKBOX_DRIFT_SRV:-/srv/ai}" sub dest
   for sub in gpu_governance gateway; do
     dest="$srv/$sub"
-    # el gateway paso de /srv/ai a /srv/Atlas el 2026-11-09 (Atlas, DGX-703); con BLACKBOX_DRIFT_SRV se respeta el lado de prueba
-    [ "$sub" = gateway ] && [ -z "${BLACKBOX_DRIFT_SRV:-}" ] && dest=/srv/Atlas/gateway
+    # con BLACKBOX_DRIFT_SRV se respeta el lado de prueba
+    [ "$sub" = gateway ] && [ -z "${BLACKBOX_DRIFT_SRV:-}" ] && dest=/srv/ai/gateway
     for f in "$root"/adopted/"$sub"/*.sh; do
       [ -e "$f" ] || continue
       cmp_one "$dest/$(basename "$f")" "$f"
