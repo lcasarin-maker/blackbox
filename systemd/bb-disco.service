@@ -1,0 +1,12 @@
+# User unit. Install and rollback: tasks/backlog/FEATURE-VIGILANTE-DISCO-RUST-01-ACTIVAR-01.md
+[Unit]
+Description=blackbox: disk watcher and read-only cleanup review
+Documentation=file:%h/projects/blackbox/rust/disco/main.rs
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/bb-disco
+Nice=19
+IOSchedulingClass=idle
+# The review stops itself at 10 min; this is the outer bound.
+TimeoutStartSec=900

@@ -1,0 +1,236 @@
+#[allow(dead_code)]
+#[path = "../rust/disco/main.rs"]
+mod disco;
+
+use disco::{Config, Sample, capacity_level, days_left, measure, run, send_ntfy};
+use std::collections::BTreeMap;
+use std::fs;
+use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new() -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "bb-disco-test-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir(&dir).unwrap();
+        Scratch(dir)
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn config(scratch: &Scratch) -> Config {
+    let tree = scratch.0.join("tree");
+    fs::create_dir_all(&tree).unwrap();
+    Config {
+        root: tree.clone(),
+        scan_roots: vec![tree],
+        state_dir: scratch.0.join("state"),
+        review_budget: Duration::from_secs(60),
+        dry_run: false,
+    }
+}
+
+/// `used / (used + avail)` equals `tenths / 1000`.
+fn tenths(tenths: u64) -> Result<Sample, String> {
+    Ok(Sample { used: tenths << 20, avail: (1000 - tenths) << 20 })
+}
+
+fn step(cfg: &Config, sample: Result<Sample, String>, now: u64, sent: &mut Vec<String>) -> usize {
+    run(cfg, sample, now, &mut |m| {
+        sent.push(m.to_string());
+        Ok(())
+    })
+    .unwrap()
+    .level
+}
+
+#[test]
+fn hysteresis_gives_one_notice_per_level_change() {
+    let scratch = Scratch::new();
+    let cfg = config(&scratch);
+    let mut sent = Vec::new();
+    // Already above the threshold on the very first run: notice and review right away.
+    assert_eq!(step(&cfg, tenths(851), 100, &mut sent), 1);
+    assert_eq!(sent.len(), 1);
+    assert!(sent[0].contains("revision-100.txt"), "{}", sent[0]);
+    // Oscillation around 85 % stays in the same level and silent.
+    for (i, value) in [849, 852, 831, 850].into_iter().enumerate() {
+        assert_eq!(step(&cfg, tenths(value), 200 + i as u64, &mut sent), 1, "{value}");
+    }
+    assert_eq!(sent.len(), 1);
+    assert_eq!(step(&cfg, tenths(960), 300, &mut sent), 3);
+    assert!(sent[1].contains("CRITICO") && sent[1].contains("revision-300.txt"), "{}", sent[1]);
+    assert_eq!(step(&cfg, tenths(941), 301, &mut sent), 3);
+    assert_eq!(step(&cfg, tenths(939), 302, &mut sent), 2);
+    assert_eq!(step(&cfg, tenths(700), 303, &mut sent), 0);
+    assert_eq!(sent.len(), 4);
+    assert_eq!(capacity_level(91.9, 0), 1);
+    assert_eq!(capacity_level(92.0, 0), 2);
+}
+
+#[test]
+fn under_seven_days_raises_the_level_once() {
+    let scratch = Scratch::new();
+    let cfg = config(&scratch);
+    let mut sent = Vec::new();
+    assert_eq!(step(&cfg, tenths(500), 1_000, &mut sent), 0);
+    // +10 points in 7 h with 40 points left: well under a week.
+    assert_eq!(step(&cfg, tenths(600), 1_000 + 7 * 3600, &mut sent), 1);
+    assert_eq!(step(&cfg, tenths(601), 1_000 + 8 * 3600, &mut sent), 1);
+    assert_eq!(sent.len(), 1);
+    assert!(sent[0].contains("días restantes"));
+    assert_eq!(days_left(&[(0, 0), (600, 500)], 1), None);
+}
+
+#[test]
+fn undelivered_notice_is_retried_and_dry_run_keeps_no_state() {
+    let scratch = Scratch::new();
+    let mut cfg = config(&scratch);
+    let failed = run(&cfg, tenths(930), 1, &mut |_| Err("down".into()));
+    assert!(failed.is_err());
+    let mut sent = Vec::new();
+    step(&cfg, tenths(930), 2, &mut sent);
+    assert_eq!(sent.len(), 1);
+    // The retry reuses the review instead of walking the disk again.
+    assert!(sent[0].contains("revision-1.txt"), "{}", sent[0]);
+
+    cfg.state_dir = scratch.0.join("dry");
+    cfg.dry_run = true;
+    step(&cfg, tenths(930), 3, &mut sent);
+    assert!(!cfg.state_dir.join("estado_disco.json").exists());
+}
+
+#[test]
+fn impossible_measurement_is_declared_and_fails() {
+    let scratch = Scratch::new();
+    let cfg = config(&scratch);
+    let result = run(&cfg, measure(&scratch.0.join("missing")), 1, &mut |_| panic!("no notice expected"));
+    assert!(result.err().unwrap().starts_with("measurement impossible"));
+
+    let output = Command::new(env!("CARGO_BIN_EXE_bb-disco"))
+        .args(["--dry-run", "--root", "/nonexistent-bb-disco", "--state-dir"])
+        .arg(scratch.0.join("state"))
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("measurement impossible"));
+}
+
+fn snapshot(dir: &Path, out: &mut BTreeMap<PathBuf, (u64, u32, i64, i64, Vec<u8>)>) {
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        let meta = fs::symlink_metadata(&path).unwrap();
+        let content = if meta.is_file() {
+            fs::read(&path).unwrap()
+        } else if meta.is_symlink() {
+            fs::read_link(&path).unwrap().into_os_string().into_encoded_bytes()
+        } else {
+            Vec::new()
+        };
+        out.insert(path.clone(), (meta.len(), meta.mode(), meta.mtime(), meta.mtime_nsec(), content));
+        if meta.is_dir() {
+            snapshot(&path, out);
+        }
+    }
+}
+
+fn row<'a>(report: &'a str, suffix: &str) -> Vec<&'a str> {
+    report
+        .lines()
+        .find(|l| l.ends_with(suffix))
+        .unwrap_or_else(|| panic!("no row for {suffix} in {report}"))
+        .split('\t')
+        .collect()
+}
+
+#[test]
+fn review_ranks_by_size_and_leaves_the_tree_untouched() {
+    let scratch = Scratch::new();
+    let cfg = config(&scratch);
+    let tree = &cfg.root;
+    let outside = scratch.0.join("outside");
+    fs::create_dir(&outside).unwrap();
+    fs::write(outside.join("huge"), vec![7u8; 4 << 20]).unwrap();
+    for dir in ["keep", "app/node_modules/pkg"] {
+        fs::create_dir_all(tree.join(dir)).unwrap();
+    }
+    fs::write(tree.join("keep/data"), vec![1u8; 2 << 20]).unwrap();
+    fs::hard_link(tree.join("keep/data"), tree.join("keep/again")).unwrap();
+    fs::write(tree.join("app/node_modules/pkg/lib"), vec![2u8; 1 << 20]).unwrap();
+    symlink(&outside, tree.join("link")).unwrap();
+
+    let mut before = BTreeMap::new();
+    snapshot(&scratch.0.join("tree"), &mut before);
+    let mut sent = Vec::new();
+    step(&cfg, tenths(900), 50, &mut sent);
+    let mut after = BTreeMap::new();
+    snapshot(&scratch.0.join("tree"), &mut after);
+    assert!(before == after, "the review modified the tree");
+    assert_eq!(fs::read(outside.join("huge")).unwrap().len(), 4 << 20);
+
+    let report = fs::read_to_string(cfg.state_dir.join("revision-50.txt")).unwrap();
+    let keep = row(&report, "tree/keep");
+    let modules = row(&report, "node_modules");
+    assert_eq!(keep[2], "requiere decisión");
+    assert_eq!(modules[2], "caché regenerable");
+    // A hard link counts once and a symbolic link is never followed.
+    let bytes: u64 = keep[0].parse().unwrap();
+    assert!((2 << 20..4 << 20).contains(&bytes), "{bytes}");
+    assert!(!report.contains("outside") && !report.contains("tree/link"));
+    assert!(report.find("tree/keep").unwrap() < report.find("node_modules").unwrap());
+    assert!(!report.contains("PARCIAL"));
+}
+
+#[test]
+fn a_review_cut_by_time_says_it_is_partial() {
+    let scratch = Scratch::new();
+    let mut cfg = config(&scratch);
+    cfg.review_budget = Duration::ZERO;
+    step(&cfg, tenths(900), 9, &mut Vec::new());
+    let report = fs::read_to_string(cfg.state_dir.join("revision-9.txt")).unwrap();
+    assert!(report.contains("MEDICIÓN PARCIAL"));
+}
+
+#[test]
+fn review_code_has_no_call_that_removes_or_truncates() {
+    let main = include_str!("../rust/disco/main.rs");
+    let review = include_str!("../rust/disco/review.rs");
+    for call in ["remove_file", "remove_dir", "set_len", "truncate(", "File::create", "fs::write", "unlink"] {
+        assert!(!main.contains(call) && !review.contains(call), "{call}");
+    }
+    assert!(!review.contains("rename") && !review.contains("Command::"));
+}
+
+#[test]
+fn channel_address_goes_on_stdin_only() {
+    let scratch = Scratch::new();
+    let fake = scratch.0.join("curl");
+    let log = scratch.0.join("log");
+    fs::write(&fake, format!("#!/bin/sh\necho \"$@\" > {0}.args\ncat > {0}.stdin\n", log.display())).unwrap();
+    fs::set_permissions(&fake, fs::Permissions::from_mode(0o755)).unwrap();
+    let channel = scratch.0.join("channel");
+    fs::write(&channel, "https://example.invalid/fake-topic\n").unwrap();
+
+    send_ntfy(&channel, &fake, "say \"hi\"").unwrap();
+    assert!(!fs::read_to_string(scratch.0.join("log.args")).unwrap().contains("fake-topic"));
+    let stdin = fs::read_to_string(scratch.0.join("log.stdin")).unwrap();
+    assert!(stdin.contains("url = \"https://example.invalid/fake-topic\""));
+    assert!(stdin.contains("data-binary = \"say \\\"hi\\\"\""));
+    let error = send_ntfy(&scratch.0.join("absent"), &fake, "x").unwrap_err();
+    assert!(!error.contains("example"));
+}

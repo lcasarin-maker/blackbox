@@ -1,0 +1,289 @@
+//! Disk watcher: measure, decide the alert level, run a read-only cleanup review, send one notice per level change.
+//! The only files it writes are its own state and reports, inside its state directory.
+mod review;
+
+use serde_json::{Value, json};
+use std::ffi::CString;
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::os::unix::ffi::OsStrExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode, Stdio};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+/// Thresholds voted in DECISIONS.md (2026-11-26); index is the alert level.
+const THRESHOLDS: [f64; 4] = [0.0, 85.0, 92.0, 96.0];
+const LEVEL_NAMES: [&str; 4] = ["normal", "aviso", "urgente", "critico"];
+const HYSTERESIS_PCT: f64 = 2.0;
+const DAYS_LIMIT: f64 = 7.0;
+const DAYS_HYSTERESIS: f64 = 1.0;
+/// Shorter windows turn one download into a "disk full this week" estimate.
+const MIN_TREND_S: u64 = 6 * 3600;
+const TREND_WINDOW_S: u64 = 24 * 3600;
+const SCHEMA: &str = "bb-estado-disco/2";
+
+pub struct Config {
+    pub root: PathBuf,
+    pub scan_roots: Vec<PathBuf>,
+    pub state_dir: PathBuf,
+    pub review_budget: Duration,
+    /// A dry run keeps the state untouched so it cannot swallow a later real notice.
+    pub dry_run: bool,
+}
+
+#[derive(Clone, Copy)]
+pub struct Sample {
+    pub used: u64,
+    pub avail: u64,
+}
+
+impl Sample {
+    /// Same ratio `df` prints: blocks reserved for root do not count as free space.
+    pub fn pct(&self) -> f64 {
+        self.used as f64 * 100.0 / (self.used + self.avail) as f64
+    }
+}
+
+pub fn measure(root: &Path) -> Result<Sample, String> {
+    let path = CString::new(root.as_os_str().as_bytes()).map_err(|_| "path contains NUL".to_string())?;
+    // SAFETY: `path` is NUL terminated and `st` is a plain struct the call fills.
+    let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
+    if unsafe { libc::statvfs(path.as_ptr(), &mut st) } != 0 {
+        return Err(format!("statvfs {}: {}", root.display(), std::io::Error::last_os_error()));
+    }
+    let used = st.f_blocks.saturating_sub(st.f_bfree) * st.f_frsize;
+    let avail = st.f_bavail * st.f_frsize;
+    if st.f_blocks == 0 || used + avail == 0 {
+        return Err(format!("statvfs {}: zero-sized filesystem", root.display()));
+    }
+    Ok(Sample { used, avail })
+}
+
+/// A level is entered at its threshold and left only `HYSTERESIS_PCT` below it.
+pub fn capacity_level(pct: f64, previous: usize) -> usize {
+    let raw = (1..THRESHOLDS.len()).rev().find(|&l| pct >= THRESHOLDS[l]).unwrap_or(0);
+    let held = (1..=previous.min(THRESHOLDS.len() - 1))
+        .rev()
+        .find(|&l| pct > THRESHOLDS[l] - HYSTERESIS_PCT)
+        .unwrap_or(0);
+    raw.max(held)
+}
+
+/// Days left at the growth rate of the trend window; infinite when not growing, `None` when the window is too short.
+pub fn days_left(samples: &[(u64, u64)], avail: u64) -> Option<f64> {
+    let (first, last) = (samples.first()?, samples.last()?);
+    let span = last.0.checked_sub(first.0)?;
+    if span < MIN_TREND_S {
+        return None;
+    }
+    if last.1 <= first.1 {
+        return Some(f64::INFINITY);
+    }
+    Some(avail as f64 / ((last.1 - first.1) as f64 / span as f64) / 86400.0)
+}
+
+fn days_alarm(days: Option<f64>, previous: bool) -> bool {
+    match days {
+        Some(d) => d < DAYS_LIMIT || (previous && d < DAYS_LIMIT + DAYS_HYSTERESIS),
+        None => previous,
+    }
+}
+
+pub struct Outcome {
+    pub level: usize,
+    pub notice: Option<String>,
+    pub report: Option<PathBuf>,
+}
+
+fn write_state(dir: &Path, state: &Value) -> std::io::Result<()> {
+    let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+    let temporary = dir.join(format!(".estado-{}-{stamp}", std::process::id()));
+    let mut file = OpenOptions::new().write(true).create_new(true).open(&temporary)?;
+    file.write_all(state.to_string().as_bytes())?;
+    file.sync_all()?;
+    // Atomic replace of our own state file with our own temporary file.
+    fs::rename(&temporary, dir.join("estado_disco.json"))
+}
+
+pub fn run(
+    cfg: &Config,
+    sample: Result<Sample, String>,
+    now: u64,
+    send: &mut dyn FnMut(&str) -> Result<(), String>,
+) -> Result<Outcome, String> {
+    let sample = sample.map_err(|e| format!("measurement impossible: {e}"))?;
+    fs::create_dir_all(&cfg.state_dir).map_err(|e| format!("state directory: {e}"))?;
+    let previous: Value = fs::read(cfg.state_dir.join("estado_disco.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+        .filter(|v| v["esquema"] == SCHEMA)
+        .unwrap_or(Value::Null);
+    let number = |key: &str| previous[key].as_u64().unwrap_or(0) as usize;
+
+    let mut samples: Vec<(u64, u64)> = previous["samples"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|s| Some((s[0].as_u64()?, s[1].as_u64()?)))
+        .filter(|s| s.0 < now && now - s.0 <= TREND_WINDOW_S)
+        .collect();
+    samples.push((now, sample.used));
+    let days = days_left(&samples, sample.avail);
+
+    let pct = sample.pct();
+    let capacity = capacity_level(pct, number("capacity_level"));
+    let short = days_alarm(days, previous["days_alarm"].as_bool().unwrap_or(false));
+    let level = capacity.max(usize::from(short));
+    let notified = number("level");
+
+    let mut report = previous["report"].as_str().map(PathBuf::from);
+    let mut reviewed = number("reviewed_level").min(level);
+    let mut review_error = None;
+    if level > reviewed {
+        match review::write_report(&cfg.root, &cfg.scan_roots, &cfg.state_dir, cfg.review_budget, now) {
+            Ok(path) => {
+                report = Some(path);
+                reviewed = level;
+            }
+            Err(e) => {
+                report = None;
+                review_error = Some(format!("cleanup review failed: {e}"));
+            }
+        }
+    }
+
+    let mut notice = None;
+    let mut send_error = None;
+    let mut announced = notified;
+    let mut notice_ts = previous["last_notice_ts"].as_u64();
+    if level != notified {
+        let eta = days.filter(|d| d.is_finite()).map(|d| format!(", ~{d:.1} días restantes")).unwrap_or_default();
+        let mut text = format!(
+            "ATOM disco {} (antes {}): {pct:.1} % usado, {:.0} GB libres{eta}.",
+            LEVEL_NAMES[level].to_uppercase(),
+            LEVEL_NAMES[notified.min(3)],
+            sample.avail as f64 / 1e9,
+        );
+        if level > notified {
+            match &report {
+                Some(path) => text.push_str(&format!(" Revisión de limpieza: {}", path.display())),
+                None => text.push_str(" La revisión de limpieza no se pudo escribir."),
+            }
+        }
+        match send(&text) {
+            Ok(()) => {
+                announced = level;
+                notice_ts = Some(now);
+            }
+            Err(e) => send_error = Some(format!("notice not delivered: {e}")),
+        }
+        notice = Some(text);
+    }
+
+    if !cfg.dry_run {
+        let state = json!({
+            "esquema": SCHEMA, "ts": now, "pct_usado": pct, "libre_bytes": sample.avail,
+            "usado_bytes": sample.used, "days_left": days.filter(|d| d.is_finite()),
+            "capacity_level": capacity, "days_alarm": short, "level": announced,
+            "reviewed_level": reviewed, "report": report, "last_notice_ts": notice_ts, "samples": samples,
+        });
+        write_state(&cfg.state_dir, &state).map_err(|e| format!("state not saved: {e}"))?;
+    }
+    match send_error.or(review_error) {
+        Some(e) => Err(e),
+        None => Ok(Outcome { level, notice, report }),
+    }
+}
+
+/// Posts to the shared ntfy channel. The address travels on curl's stdin: never in argv, output or errors.
+pub fn send_ntfy(channel_file: &Path, curl: &Path, message: &str) -> Result<(), String> {
+    let url = fs::read_to_string(channel_file).map_err(|e| format!("channel file: {}", e.kind()))?;
+    let url = url.trim();
+    if !url.starts_with("https://") || url.contains(['"', '\\', '\n']) {
+        return Err("channel file does not hold an https address".into());
+    }
+    let body = message.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n");
+    let config = format!(
+        "url = \"{url}\"\nheader = \"Title: bb-disco\"\nheader = \"Priority: high\"\ndata-binary = \"{body}\"\n"
+    );
+    let mut child = Command::new(curl)
+        .args(["-q", "--silent", "--fail", "--max-time", "10", "--config", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("curl: {}", e.kind()))?;
+    child
+        .stdin
+        .take()
+        .ok_or("curl: no stdin")?
+        .write_all(config.as_bytes())
+        .map_err(|e| format!("curl: {}", e.kind()))?;
+    let status = child.wait().map_err(|e| format!("curl: {}", e.kind()))?;
+    if status.success() { Ok(()) } else { Err(format!("curl exited with {status}")) }
+}
+
+const USAGE: &str = "usage: bb-disco [--dry-run] [--root DIR] [--state-dir DIR]";
+
+#[cfg_attr(test, allow(dead_code))]
+fn main() -> ExitCode {
+    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    let data = std::env::var_os("BLACKBOX_DATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(".local/share/blackbox"));
+    let mut cfg = Config {
+        root: PathBuf::from("/"),
+        scan_roots: Vec::new(),
+        state_dir: data.join("disco"),
+        review_budget: Duration::from_secs(600),
+        dry_run: false,
+    };
+    let mut args = std::env::args_os().skip(1);
+    while let Some(arg) = args.next() {
+        match (arg.to_str(), arg.to_str() == Some("--dry-run")) {
+            (_, true) => cfg.dry_run = true,
+            (Some("--root"), _) => match args.next() {
+                Some(value) => cfg.root = value.into(),
+                None => return usage(),
+            },
+            (Some("--state-dir"), _) => match args.next() {
+                Some(value) => cfg.state_dir = value.into(),
+                None => return usage(),
+            },
+            _ => return usage(),
+        }
+    }
+    // The likeliest places go first so that a review cut by its time budget still covers them.
+    cfg.scan_roots = if cfg.root == Path::new("/") {
+        vec![home.clone(), "/srv".into(), "/var".into(), "/".into()]
+    } else {
+        vec![cfg.root.clone()]
+    };
+    let channel = home.join(".config/blackbox/ntfy_url");
+    let dry_run = cfg.dry_run;
+    let mut send = |message: &str| {
+        if dry_run { Ok(()) } else { send_ntfy(&channel, Path::new("curl"), message) }
+    };
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+    match run(&cfg, measure(&cfg.root), now, &mut send) {
+        Ok(outcome) => {
+            println!("level={}", LEVEL_NAMES[outcome.level]);
+            if let Some(notice) = outcome.notice {
+                println!("{}: {notice}", if dry_run { "notice (not sent)" } else { "notice sent" });
+            }
+            if let Some(report) = outcome.report {
+                println!("report={}", report.display());
+            }
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("bb-disco: {e}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn usage() -> ExitCode {
+    eprintln!("{USAGE}");
+    ExitCode::from(64)
+}
