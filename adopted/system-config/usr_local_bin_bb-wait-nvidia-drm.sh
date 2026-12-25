@@ -1,7 +1,7 @@
 #!/bin/bash
 set -eu
 
-# ponytail: 15 seconds of polling on the local seat, revisit if the journal shows repeated timeouts.
+# ponytail: ceiling: 15 seconds of polling on the local seat; revisit if the journal shows repeated timeouts.
 for ((remaining = 30; remaining >= 0; remaining--)); do
     for card in /sys/class/drm/card[0-9]*; do
         node="/dev/dri/${card##*/}"

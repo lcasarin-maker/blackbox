@@ -73,3 +73,9 @@ Cada una exige una prueba con control negativo antes de tocar el watchdog, porqu
 
 - **Decidido:** `atasco_confinado` se mantiene en `observar` en `~/.local/share/blackbox/interruptores.json` hasta que Luis regrese.
 - **Efecto en la cola:** se conserva el bloqueo de operador (`OPERADOR`) hasta que Luis vuelva y autorice el cambio de modo; su `close_check` sigue exigiendo `"atasco_confinado": "actuar"`.
+
+## Medido 2026-12-25: el interruptor contradice el voto, sin efecto hoy
+
+- `~/.local/share/blackbox/interruptores.json` (modificado por última vez el 2026-11-26) dice `"atasco_confinado": "actuar"`; los votos del 2026-10-30 y del 2026-12-01 mandan `observar`. No consta quién lo cambió. No se modificó.
+- `bb-usable.service` está deshabilitado y es el lector de ese interruptor. **Antes de volver a habilitarlo hay que poner `atasco_confinado` en `observar`**, salvo voto nuevo de Luis.
+- La parte del `close_check` que busca `actuar` en el archivo pasa por este desajuste y no acredita el cierre.
