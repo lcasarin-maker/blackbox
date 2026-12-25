@@ -115,6 +115,30 @@ fn undelivered_notice_is_retried_and_dry_run_keeps_no_state() {
 }
 
 #[test]
+fn notice_goes_before_the_report_and_a_failed_review_is_retried_silently() {
+    let scratch = Scratch::new();
+    let mut cfg = config(&scratch);
+    let report = cfg.state_dir.join("revision-7.txt");
+    let tree = std::mem::replace(&mut cfg.root, scratch.0.join("gone"));
+    let mut sent = Vec::new();
+    let failed = run(&cfg, tenths(930), 7, &mut |m| {
+        assert!(!report.exists(), "the notice must not wait for the review");
+        sent.push(m.to_string());
+        Ok(())
+    });
+    assert!(failed.err().unwrap().starts_with("cleanup review failed"));
+    assert!(sent.len() == 1 && sent[0].contains("en curso") && sent[0].contains("revision-7.txt"), "{sent:?}");
+    assert!(!report.exists());
+
+    cfg.root = tree;
+    step(&cfg, tenths(930), 8, &mut sent);
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    // The retry writes the report where the notice said it would be.
+    assert!(report.is_file());
+    assert!(!cfg.state_dir.join("revision-8.txt").exists());
+}
+
+#[test]
 fn impossible_measurement_is_declared_and_fails() {
     let scratch = Scratch::new();
     let cfg = config(&scratch);
@@ -194,6 +218,7 @@ fn review_ranks_by_size_and_leaves_the_tree_untouched() {
     assert!(!report.contains("outside") && !report.contains("tree/link"));
     assert!(report.find("tree/keep").unwrap() < report.find("node_modules").unwrap());
     assert!(!report.contains("PARCIAL"));
+    assert!(report.contains("Recorrido: ") && report.contains(" usados en el disco ("), "{report}");
 }
 
 #[test]

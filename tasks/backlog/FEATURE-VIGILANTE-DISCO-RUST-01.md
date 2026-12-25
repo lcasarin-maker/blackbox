@@ -7,7 +7,7 @@ status: open
 created: 2026-12-25
 efecto: codigo
 activacion: FEATURE-VIGILANTE-DISCO-RUST-01-ACTIVAR-01
-owns: ["rust/disco/**", "Cargo.toml", "Cargo.lock", "tests/disco_vigilante.rs", "systemd/bb-disco.service", "systemd/bb-disco.timer", "tools/espacio_libre.py", "tools/correlacion_consumo_carga.py", "tools/estado_enlaces.py", "tests/test_espacio_libre.py", "tests/test_correlacion_consumo_carga.py", "tests/test_estado_enlaces.py", "tests/test_estado_externo.py"]
+owns: ["rust/disco/**", "Cargo.toml", "Cargo.lock", "tests/disco_vigilante.rs", "systemd/bb-disco.service", "systemd/bb-disco.timer", "tools/espacio_libre.py", "tools/correlacion_consumo_carga.py", "tools/estado_enlaces.py", "tests/test_espacio_libre.py", "tests/test_correlacion_consumo_carga.py", "tests/test_estado_enlaces.py", "tests/test_estado_externo.py", "SPEC.md", "tasks/backlog/DEBT-DISCO-RUTA-DE-ESTADO-PARA-DELFOS-01.md"]
 close_check: {"cmd": "cargo test --locked --test disco_vigilante && ! test -e tools/espacio_libre.py && ! test -e tools/correlacion_consumo_carga.py && ! test -e tools/estado_enlaces.py", "expect": "exit_zero", "porque": "Ejercita histéresis, medición imposible y revisión sin escrituras, y exige el retiro de los tres módulos. No ejercita el temporizador ni el aviso real: eso es la ficha de activación."}
 ---
 
@@ -30,7 +30,9 @@ Voto de Luis 2026-12-25 (Continuidad `8c91e1163059fda9a2591242`): rehacer en Rus
 
 ## Cambios de comportamiento
 
-- El porcentaje es el de `df` (`usado / (usado + disponible)`). El Python usaba `usado / total`, que hoy da unos 5 puntos menos porque cuenta como libres los bloques reservados a root.
+- El porcentaje es el de `df` (`usado / (usado + disponible)`). El Python usaba `usado / total`, que hoy da unos 5 puntos menos porque cuenta como libres los bloques reservados a root. Los avisos se adelantan unos 5 puntos respecto al cálculo con que se votaron los umbrales (aceptado por el director el 2026-12-25).
+- El aviso sale antes de la revisión, con la ruta donde quedará el informe; una revisión fallida o interrumpida se reintenta en la siguiente corrida sin repetir el aviso.
+- El informe dice cuántos bytes recorrió frente a los usados del disco.
 - El estado conserva la ruta `disco/estado_disco.json`, con esquema `bb-estado-disco/2`.
 - La revisión lista directorios hasta 2 niveles bajo cada raíz de recorrido (HOME, `/srv`, `/var`, `/`) y las cachés completas aparte; lo más profundo suma a su antecesor.
 
@@ -40,4 +42,5 @@ Voto de Luis 2026-12-25 (Continuidad `8c91e1163059fda9a2591242`): rehacer en Rus
 - `huggingface` queda como «requiere decisión».
 - Lo que el usuario no puede leer queda fuera del informe, que se declara parcial.
 - Si el disco está tan lleno que no se puede guardar el estado, el aviso puede repetirse cada 15 min.
+- Mientras dura una revisión (hasta 30 min) el temporizador no vuelve a medir: una subida de nivel en ese lapso se avisa al terminar.
 - Una medición imposible queda en el journal y en la unidad fallida; no envía aviso.

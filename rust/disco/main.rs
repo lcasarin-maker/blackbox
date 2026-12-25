@@ -95,14 +95,14 @@ pub struct Outcome {
     pub report: Option<PathBuf>,
 }
 
-fn write_state(dir: &Path, state: &Value) -> std::io::Result<()> {
+/// Atomic replace of one of our own files (state or report) through our own temporary file.
+fn write_own(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
-    let temporary = dir.join(format!(".estado-{}-{stamp}", std::process::id()));
+    let temporary = path.with_file_name(format!(".tmp-{}-{stamp}", std::process::id()));
     let mut file = OpenOptions::new().write(true).create_new(true).open(&temporary)?;
-    file.write_all(state.to_string().as_bytes())?;
+    file.write_all(bytes)?;
     file.sync_all()?;
-    // Atomic replace of our own state file with our own temporary file.
-    fs::rename(&temporary, dir.join("estado_disco.json"))
+    fs::rename(&temporary, path)
 }
 
 pub fn run(
@@ -113,7 +113,8 @@ pub fn run(
 ) -> Result<Outcome, String> {
     let sample = sample.map_err(|e| format!("measurement impossible: {e}"))?;
     fs::create_dir_all(&cfg.state_dir).map_err(|e| format!("state directory: {e}"))?;
-    let previous: Value = fs::read(cfg.state_dir.join("estado_disco.json"))
+    let state_file = cfg.state_dir.join("estado_disco.json");
+    let previous: Value = fs::read(&state_file)
         .ok()
         .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
         .filter(|v| v["esquema"] == SCHEMA)
@@ -136,22 +137,15 @@ pub fn run(
     let level = capacity.max(usize::from(short));
     let notified = number("level");
 
-    let mut report = previous["report"].as_str().map(PathBuf::from);
     let mut reviewed = number("reviewed_level").min(level);
-    let mut review_error = None;
-    if level > reviewed {
-        match review::write_report(&cfg.root, &cfg.scan_roots, &cfg.state_dir, cfg.review_budget, now) {
-            Ok(path) => {
-                report = Some(path);
-                reviewed = level;
-            }
-            Err(e) => {
-                report = None;
-                review_error = Some(format!("cleanup review failed: {e}"));
-            }
-        }
+    let review_due = level > reviewed;
+    let mut report = previous["report"].as_str().map(PathBuf::from);
+    // A review that failed or was interrupted keeps its path, so the notice already sent stays true.
+    if review_due && report.as_ref().is_none_or(|path| path.exists()) {
+        report = Some(cfg.state_dir.join(format!("revision-{now}.txt")));
     }
 
+    // The notice goes first: a review takes minutes and an alert must not wait for it.
     let mut notice = None;
     let mut send_error = None;
     let mut announced = notified;
@@ -164,11 +158,9 @@ pub fn run(
             LEVEL_NAMES[notified.min(3)],
             sample.avail as f64 / 1e9,
         );
-        if level > notified {
-            match &report {
-                Some(path) => text.push_str(&format!(" Revisión de limpieza: {}", path.display())),
-                None => text.push_str(" La revisión de limpieza no se pudo escribir."),
-            }
+        if let Some(path) = report.as_ref().filter(|_| level > notified) {
+            let lead = if review_due { "Revisión de limpieza en curso; el informe quedará en" } else { "Revisión de limpieza:" };
+            text.push_str(&format!(" {lead} {}", path.display()));
         }
         match send(&text) {
             Ok(()) => {
@@ -180,14 +172,32 @@ pub fn run(
         notice = Some(text);
     }
 
-    if !cfg.dry_run {
+    let save = |reviewed: usize| {
+        if cfg.dry_run {
+            return Ok(());
+        }
         let state = json!({
             "esquema": SCHEMA, "ts": now, "pct_usado": pct, "libre_bytes": sample.avail,
             "usado_bytes": sample.used, "days_left": days.filter(|d| d.is_finite()),
             "capacity_level": capacity, "days_alarm": short, "level": announced,
             "reviewed_level": reviewed, "report": report, "last_notice_ts": notice_ts, "samples": samples,
         });
-        write_state(&cfg.state_dir, &state).map_err(|e| format!("state not saved: {e}"))?;
+        write_own(&state_file, state.to_string().as_bytes()).map_err(|e| format!("state not saved: {e}"))
+    };
+    // Saved before the review so that an interruption does not repeat the notice.
+    save(reviewed)?;
+
+    let mut review_error = None;
+    if let Some(path) = report.as_ref().filter(|_| review_due) {
+        let written = review::build_report(&cfg.root, &cfg.scan_roots, sample.used, cfg.review_budget, now)
+            .and_then(|text| write_own(path, text.as_bytes()));
+        match written {
+            Ok(()) => {
+                reviewed = level;
+                save(reviewed)?;
+            }
+            Err(e) => review_error = Some(format!("cleanup review failed: {e}")),
+        }
     }
     match send_error.or(review_error) {
         Some(e) => Err(e),
@@ -235,7 +245,7 @@ fn main() -> ExitCode {
         root: PathBuf::from("/"),
         scan_roots: Vec::new(),
         state_dir: data.join("disco"),
-        review_budget: Duration::from_secs(600),
+        review_budget: Duration::from_secs(1800),
         dry_run: false,
     };
     let mut args = std::env::args_os().skip(1);

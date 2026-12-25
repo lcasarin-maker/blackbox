@@ -1,7 +1,7 @@
 //! Read-only cleanup review: it walks metadata and proposes. It has no way to change what it looks at.
 use std::collections::{HashMap, HashSet};
-use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
+use std::fs;
+use std::io;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -35,13 +35,8 @@ fn lower_priority() {
     }
 }
 
-pub fn write_report(
-    root: &Path,
-    scan_roots: &[PathBuf],
-    out_dir: &Path,
-    budget: Duration,
-    now: u64,
-) -> io::Result<PathBuf> {
+/// Returns the report text; the caller decides where it goes. `used` is what the filesystem reports as taken.
+pub fn build_report(root: &Path, scan_roots: &[PathBuf], used: u64, budget: Duration, now: u64) -> io::Result<String> {
     lower_priority();
     let device = fs::metadata(root)?.dev();
     let started = Instant::now();
@@ -96,6 +91,7 @@ pub fn write_report(
     }
 
     let mut ranked: Vec<Unit> = units.into_values().collect();
+    let walked: u64 = ranked.iter().map(|u| u.bytes).sum();
     ranked.sort_by(|a, b| b.bytes.cmp(&a.bytes).then_with(|| a.path.cmp(&b.path)));
 
     let mut text = String::from("# Revisión de limpieza de disco\n\nSólo lectura: nada se borró ni se movió.\n");
@@ -105,6 +101,10 @@ pub fn write_report(
     if unreadable > 0 {
         text.push_str(&format!("MEDICIÓN PARCIAL: {unreadable} rutas sin permiso o ilegibles.\n"));
     }
+    text.push_str(&format!(
+        "Recorrido: {walked} bytes de {used} usados en el disco ({:.1} %).\n",
+        walked as f64 * 100.0 / used.max(1) as f64
+    ));
     text.push_str("\nbytes\tdías sin cambios\tclase\truta\n");
     for unit in ranked.iter().take(TOP) {
         let age = (now as i64 - unit.newest).max(0) / 86400;
@@ -112,8 +112,5 @@ pub fn write_report(
         let path: String = unit.path.to_string_lossy().chars().map(|c| if c.is_control() { '?' } else { c }).collect();
         text.push_str(&format!("{}\t{age}\t{class}\t{path}\n", unit.bytes));
     }
-
-    let report = out_dir.join(format!("revision-{now}.txt"));
-    OpenOptions::new().write(true).create_new(true).open(&report)?.write_all(text.as_bytes())?;
-    Ok(report)
+    Ok(text)
 }

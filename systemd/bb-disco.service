@@ -8,5 +8,5 @@ Type=oneshot
 ExecStart=%h/.local/bin/bb-disco
 Nice=19
 IOSchedulingClass=idle
-# The review stops itself at 10 min; this is the outer bound.
-TimeoutStartSec=900
+# The review stops itself at 30 min; this is the outer bound.
+TimeoutStartSec=2100
