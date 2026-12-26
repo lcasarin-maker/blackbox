@@ -1,0 +1,65 @@
+nice -n 19 cargo test --locked -j 2 --test disco_vigilante
+   Compiling blackbox-captura v0.1.0 (<worktree>)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.37s
+     Running tests/disco_vigilante.rs (target/debug/deps/disco_vigilante-1f2ec5e86c35c8c8)
+
+running 16 tests
+test review_code_has_no_call_that_removes_or_truncates ... ok
+test channel_address_goes_on_stdin_only ... ok
+test impossible_measurement_is_declared_and_fails ... ok
+test redirects_are_not_delivered ... FAILED
+test failed_state_rename_cleans_own_temporary ... FAILED
+test a_review_cut_by_time_says_it_is_partial ... ok
+test state_report_cannot_escape_state_directory ... FAILED
+test invalid_review_roots_are_partial ... FAILED
+test review_ranks_by_size_and_leaves_the_tree_untouched ... ok
+test notice_goes_before_the_report_and_a_failed_review_is_retried_silently ... ok
+test undelivered_notice_is_retried_and_dry_run_keeps_no_state ... ok
+test future_samples_are_reported_without_repeating_notice ... ok
+test under_seven_days_raises_the_level_once ... ok
+test entering_days_alarm_at_existing_level_retries_failed_notice ... ok
+test invalid_state_is_reported_and_replaced ... ok
+test hysteresis_gives_one_notice_per_level_change ... ok
+
+failures:
+
+---- redirects_are_not_delivered stdout ----
+
+thread 'redirects_are_not_delivered' panicked at tests/disco_vigilante.rs:356:55:
+called `Result::unwrap_err()` on an `Ok` value: ()
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- failed_state_rename_cleans_own_temporary stdout ----
+
+thread 'failed_state_rename_cleans_own_temporary' panicked at tests/disco_vigilante.rs:345:5:
+assertion `left == right` failed: ["estado_disco.json", ".tmp-3878947-1798280969257885474"]
+  left: 2
+ right: 1
+
+---- state_report_cannot_escape_state_directory stdout ----
+
+thread 'state_report_cannot_escape_state_directory' panicked at tests/disco_vigilante.rs:334:5:
+assertion failed: !outside.exists()
+
+---- invalid_review_roots_are_partial stdout ----
+
+thread 'invalid_review_roots_are_partial' panicked at tests/disco_vigilante.rs:322:5:
+# Revisión de limpieza de disco
+
+Sólo lectura: nada se borró ni se movió.
+Recorrido: 0 bytes de 943718400 usados en el disco (0.0 %).
+
+bytes	días sin cambios	clase	ruta
+
+
+
+failures:
+    failed_state_rename_cleans_own_temporary
+    invalid_review_roots_are_partial
+    redirects_are_not_delivered
+    state_report_cannot_escape_state_directory
+
+test result: FAILED. 12 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+error: test failed, to rerun pass `--test disco_vigilante`
+exit=101

@@ -7,6 +7,10 @@ edition = "2024"
 name = "captura-observacion"
 path = "rust/captura/main.rs"
 
+[[bin]]
+name = "bb-disco"
+path = "rust/disco/main.rs"
+
 [dependencies]
 libc = "=0.2.191"
 serde_json = "=1.0.149"
@@ -18,3 +22,7 @@ path = "tests/captura_observacion.rs"
 [[test]]
 name = "usable_paridad"
 path = "tests/usable_paridad.rs"
+
+[[test]]
+name = "disco_vigilante"
+path = "tests/disco_vigilante.rs"
