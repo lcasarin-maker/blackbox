@@ -3,10 +3,10 @@ id: DEBT-NETCONSOLE-ARRANQUE-SIN-PRUEBA-DE-ARRANQUE-01
 kind: task
 domain: SYSTEM
 title: "netconsole-arranque esta aplicada pero no probada en un arranque real: hasta el proximo reinicio la ATOM corre SIN netconsole"
-status: done
-closed_at: 2026-12-25
+status: open
 efecto: real
 owns:
+  - tasks/backlog/DEBT-NETCONSOLE-ARRANQUE-SIN-PRUEBA-DE-ARRANQUE-01.md
   - tasks/done/DEBT-NETCONSOLE-ARRANQUE-SIN-PRUEBA-DE-ARRANQUE-01.md
   - tasks/evidence/DEBT-NETCONSOLE-ARRANQUE-SIN-PRUEBA-DE-ARRANQUE-01/**
   - adopted/opt-in/LEEME.md
@@ -57,3 +57,12 @@ Observaciones:
   El texto de `adopted/opt-in/LEEME.md` y de `tools/opt_in_captura.sh` que prometía el arranque entero quedó corregido.
 - La Dell recibe además en el mismo puerto las líneas con formato syslog; `journal-udp-forward.service` está activo y se
   describe como reenvío del journal a la Dell. No cuentan para el criterio 3.
+
+## Sigue abierta (2026-12-26)
+
+El close_check dio `rc=0` el 2026-12-25 (recibo 01) y da `rc=1` el 2026-12-26 en el mismo arranque: el journal ya no conserva
+las líneas anteriores al 2026-12-16 15:00:41 y la de netconsole es del 2026-12-15 22:49. El arranque sí quedó probado; lo que
+caduca es la fuente del comando. No se cambia el close_check sin decisión de Luis.
+
+Para cerrar: que Luis acepte como fuente un recibo del arranque guardado en `tasks/evidence/`, en lugar del journal vivo.
+Repetir el comando tras otro reinicio lo pasaría sólo hasta que el journal vuelva a rotar.
