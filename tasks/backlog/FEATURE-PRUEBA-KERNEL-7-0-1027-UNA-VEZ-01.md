@@ -2,7 +2,7 @@
 id: FEATURE-PRUEBA-KERNEL-7-0-1027-UNA-VEZ-01
 kind: task
 domain: GPU
-title: "Probar una vez el kernel 7.0.0-1027 con driver 580.196.07, con respaldo del 580.178 y regreso al 6.17.0-1032"
+title: "Probar una vez el kernel 7.0.0-1027 con driver 580.196.07, con respaldo del 580.178 y regreso al 7.0.0-1025"
 status: open
 etapa: "4"
 severity: P2
