@@ -93,6 +93,7 @@ pub struct Outcome {
     pub level: usize,
     pub notice: Option<String>,
     pub report: Option<PathBuf>,
+    pub future_samples: usize,
 }
 
 /// Atomic replace of one of our own files (state or report) through our own temporary file.
@@ -112,15 +113,25 @@ pub fn run(
     send: &mut dyn FnMut(&str) -> Result<(), String>,
 ) -> Result<Outcome, String> {
     let sample = sample.map_err(|e| format!("measurement impossible: {e}"))?;
-    fs::create_dir_all(&cfg.state_dir).map_err(|e| format!("state directory: {e}"))?;
+    if !cfg.dry_run {
+        fs::create_dir_all(&cfg.state_dir).map_err(|e| format!("state directory: {e}"))?;
+    }
     let state_file = cfg.state_dir.join("estado_disco.json");
-    let previous: Value = fs::read(&state_file)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-        .filter(|v| v["esquema"] == SCHEMA)
-        .unwrap_or(Value::Null);
+    let mut state_error = None;
+    let previous: Value = match fs::read(&state_file) {
+        Ok(bytes) => match serde_json::from_slice::<Value>(&bytes) {
+            Ok(v) if v["esquema"] == SCHEMA => v,
+            Ok(_) => { state_error = Some("state schema mismatch".to_string()); Value::Null },
+            Err(e) => { state_error = Some(format!("state corrupt: {e}")); Value::Null },
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Value::Null,
+        Err(e) => { state_error = Some(format!("state unreadable: {e}")); Value::Null },
+    };
     let number = |key: &str| previous[key].as_u64().unwrap_or(0) as usize;
 
+    let future_samples = previous["samples"].as_array().into_iter().flatten()
+        .filter(|s| s[0].as_u64().is_some_and(|ts| ts > now)).count();
+    if future_samples > 0 { eprintln!("bb-disco: discarded {future_samples} future sample(s)"); }
     let mut samples: Vec<(u64, u64)> = previous["samples"]
         .as_array()
         .into_iter()
@@ -150,7 +161,9 @@ pub fn run(
     let mut send_error = None;
     let mut announced = notified;
     let mut notice_ts = previous["last_notice_ts"].as_u64();
-    if level != notified {
+    let mut announced_days = previous["announced_days"].as_bool().unwrap_or_else(|| previous["days_alarm"].as_bool().unwrap_or(false));
+    if !short { announced_days = false; }
+    if level != notified || (short && !announced_days) {
         let eta = days.filter(|d| d.is_finite()).map(|d| format!(", ~{d:.1} días restantes")).unwrap_or_default();
         let mut text = format!(
             "ATOM disco {} (antes {}): {pct:.1} % usado, {:.0} GB libres{eta}.",
@@ -165,6 +178,7 @@ pub fn run(
         match send(&text) {
             Ok(()) => {
                 announced = level;
+                announced_days = short;
                 notice_ts = Some(now);
             }
             Err(e) => send_error = Some(format!("notice not delivered: {e}")),
@@ -179,16 +193,18 @@ pub fn run(
         let state = json!({
             "esquema": SCHEMA, "ts": now, "pct_usado": pct, "libre_bytes": sample.avail,
             "usado_bytes": sample.used, "days_left": days.filter(|d| d.is_finite()),
-            "capacity_level": capacity, "days_alarm": short, "level": announced,
+            "capacity_level": capacity, "days_alarm": short, "announced_days": announced_days, "level": announced,
             "reviewed_level": reviewed, "report": report, "last_notice_ts": notice_ts, "samples": samples,
         });
         write_own(&state_file, state.to_string().as_bytes()).map_err(|e| format!("state not saved: {e}"))
     };
     // Saved before the review so that an interruption does not repeat the notice.
-    save(reviewed)?;
+    if let Err(e) = save(reviewed) {
+        return Err(match state_error { Some(cause) => format!("{cause}; {e}"), None => e });
+    }
 
     let mut review_error = None;
-    if let Some(path) = report.as_ref().filter(|_| review_due) {
+    if let Some(path) = report.as_ref().filter(|_| review_due && !cfg.dry_run) {
         let written = review::build_report(&cfg.root, &cfg.scan_roots, sample.used, cfg.review_budget, now)
             .and_then(|text| write_own(path, text.as_bytes()));
         match written {
@@ -199,9 +215,9 @@ pub fn run(
             Err(e) => review_error = Some(format!("cleanup review failed: {e}")),
         }
     }
-    match send_error.or(review_error) {
+    match state_error.or(send_error).or(review_error) {
         Some(e) => Err(e),
-        None => Ok(Outcome { level, notice, report }),
+        None => Ok(Outcome { level, notice, report, future_samples }),
     }
 }
 
@@ -274,7 +290,10 @@ fn main() -> ExitCode {
     let mut send = |message: &str| {
         if dry_run { Ok(()) } else { send_ntfy(&channel, Path::new("curl"), message) }
     };
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+    let now = match SystemTime::now().duration_since(UNIX_EPOCH) {
+        Ok(duration) => duration.as_secs(),
+        Err(_) => { eprintln!("bb-disco: clock before Unix epoch"); return ExitCode::from(2); }
+    };
     match run(&cfg, measure(&cfg.root), now, &mut send) {
         Ok(outcome) => {
             println!("level={}", LEVEL_NAMES[outcome.level]);

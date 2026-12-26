@@ -259,3 +259,50 @@ fn channel_address_goes_on_stdin_only() {
     let error = send_ntfy(&scratch.0.join("absent"), &fake, "x").unwrap_err();
     assert!(!error.contains("example"));
 }
+
+#[test]
+fn invalid_state_is_reported_and_replaced() {
+    for (content, reason) in [("{", "corrupt"), ("{\"esquema\":\"bb-estado-disco/1\"}", "schema")] {
+        let scratch = Scratch::new();
+        let cfg = config(&scratch);
+        fs::create_dir_all(&cfg.state_dir).unwrap();
+        fs::write(cfg.state_dir.join("estado_disco.json"), content).unwrap();
+        let mut sent = Vec::new();
+        let error = run(&cfg, tenths(900), 1, &mut |m| { sent.push(m.to_string()); Ok(()) }).err().unwrap();
+        assert!(error.contains(reason), "{error}");
+        assert_eq!(sent.len(), 1);
+        step(&cfg, tenths(900), 2, &mut sent);
+        assert_eq!(sent.len(), 1);
+    }
+}
+
+#[test]
+fn future_samples_are_reported_without_repeating_notice() {
+    let scratch = Scratch::new();
+    let cfg = config(&scratch);
+    let mut sent = Vec::new();
+    step(&cfg, tenths(900), 100, &mut sent);
+    step(&cfg, tenths(900), 50, &mut sent);
+    assert_eq!(sent.len(), 1);
+    let state: serde_json::Value = serde_json::from_slice(&fs::read(cfg.state_dir.join("estado_disco.json")).unwrap()).unwrap();
+    assert_eq!(state["samples"].as_array().unwrap().len(), 1);
+    let future = serde_json::json!({"esquema":"bb-estado-disco/2", "samples":[[u64::MAX, 1]]});
+    fs::write(cfg.state_dir.join("estado_disco.json"), future.to_string()).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_bb-disco"))
+        .args(["--dry-run", "--root"]).arg(&cfg.root).arg("--state-dir").arg(&cfg.state_dir).output().unwrap();
+    assert!(String::from_utf8_lossy(&output.stderr).contains("1 future sample"), "{:?}", output);
+}
+
+#[test]
+fn entering_days_alarm_at_existing_level_retries_failed_notice() {
+    let scratch = Scratch::new();
+    let cfg = config(&scratch);
+    let mut sent = Vec::new();
+    step(&cfg, tenths(850), 1000, &mut sent);
+    let result = run(&cfg, tenths(900), 1000 + 7 * 3600, &mut |_| Err("down".into()));
+    assert!(result.is_err());
+    step(&cfg, tenths(900), 1001 + 7 * 3600, &mut sent);
+    step(&cfg, tenths(900), 1002 + 7 * 3600, &mut sent);
+    assert_eq!(sent.len(), 2);
+    assert!(sent[1].contains("días restantes"));
+}
