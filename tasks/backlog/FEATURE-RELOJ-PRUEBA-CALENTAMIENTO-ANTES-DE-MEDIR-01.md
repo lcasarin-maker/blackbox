@@ -100,3 +100,7 @@ Cada corrida usa un proceso nuevo de `bb reloj --prueba`, con 30 segundos de rep
 Para `bb reloj --ab 5`, el reposo suma 5 minutos y la carga nominal 2.5 minutos: al menos ~7.5 minutos más arranque y sobrecarga. El plazo máximo de cada proceso es 120 segundos, por lo que diez plazos agotados sumarían hasta ~25 minutos más sobrecarga. No se midió cuánto reposo basta para volver al estado frío; 30 segundos es una elección del instrumento, no una garantía. El A/B real sigue pendiente y no debe ejecutarse durante este encargo.
 
 Una corrida `ATASCADO` ejecuta la captura de incidente habitual de `bb reloj --prueba`; el plazo de 120 segundos puede interrumpirla y dejarla incompleta.
+
+## Corrección posterior a revisión (sigue ABIERTA)
+
+La limpieza del grupo atiende señales sin interrumpir el arranque ni la limpieza, conserva señales ignoradas y limita la espera tras SIGKILL. El A/B rechaza TFLOP/s no finitos y booleanos y se detiene si el hijo no termina tras SIGKILL. Las pruebas del A/B entran en el filtro del close_check. El A/B real sigue pendiente de Luis.

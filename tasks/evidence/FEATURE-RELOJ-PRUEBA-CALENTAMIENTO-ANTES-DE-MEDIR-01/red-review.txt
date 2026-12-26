@@ -1,0 +1,42 @@
+python3 -m pytest -q tests/test_reloj_atascado.py -k 'calentamiento_ab_rejects_nonfinite_and_boolean'
+FFFFF                                                                    [100%]
+=================================== FAILURES ===================================
+___________ test_calentamiento_ab_rejects_nonfinite_and_boolean[nan] ___________
+tests/test_reloj_atascado.py:1110: in test_calentamiento_ab_rejects_nonfinite_and_boolean
+    assert result["veredicto"].startswith("COULD_NOT_RUN")
+E   AssertionError: assert False
+E    +  where False = <built-in method startswith of str object at 0xfba089902fb0>('COULD_NOT_RUN')
+E    +    where <built-in method startswith of str object at 0xfba089902fb0> = 'DENTRO_DE_LA_DISPERSION'.startswith
+___________ test_calentamiento_ab_rejects_nonfinite_and_boolean[inf] ___________
+tests/test_reloj_atascado.py:1110: in test_calentamiento_ab_rejects_nonfinite_and_boolean
+    assert result["veredicto"].startswith("COULD_NOT_RUN")
+E   AssertionError: assert False
+E    +  where False = <built-in method startswith of str object at 0xfba089902fb0>('COULD_NOT_RUN')
+E    +    where <built-in method startswith of str object at 0xfba089902fb0> = 'DENTRO_DE_LA_DISPERSION'.startswith
+__________ test_calentamiento_ab_rejects_nonfinite_and_boolean[-inf] ___________
+tests/test_reloj_atascado.py:1110: in test_calentamiento_ab_rejects_nonfinite_and_boolean
+    assert result["veredicto"].startswith("COULD_NOT_RUN")
+E   AssertionError: assert False
+E    +  where False = <built-in method startswith of str object at 0xfba089902fb0>('COULD_NOT_RUN')
+E    +    where <built-in method startswith of str object at 0xfba089902fb0> = 'DENTRO_DE_LA_DISPERSION'.startswith
+__________ test_calentamiento_ab_rejects_nonfinite_and_boolean[True] ___________
+tests/test_reloj_atascado.py:1110: in test_calentamiento_ab_rejects_nonfinite_and_boolean
+    assert result["veredicto"].startswith("COULD_NOT_RUN")
+E   AssertionError: assert False
+E    +  where False = <built-in method startswith of str object at 0xfba089902fb0>('COULD_NOT_RUN')
+E    +    where <built-in method startswith of str object at 0xfba089902fb0> = 'DENTRO_DE_LA_DISPERSION'.startswith
+__________ test_calentamiento_ab_rejects_nonfinite_and_boolean[False] __________
+tests/test_reloj_atascado.py:1110: in test_calentamiento_ab_rejects_nonfinite_and_boolean
+    assert result["veredicto"].startswith("COULD_NOT_RUN")
+E   AssertionError: assert False
+E    +  where False = <built-in method startswith of str object at 0xfba089902fb0>('COULD_NOT_RUN')
+E    +    where <built-in method startswith of str object at 0xfba089902fb0> = 'DENTRO_DE_LA_DISPERSION'.startswith
+=========================== short test summary info ============================
+FAILED tests/test_reloj_atascado.py::test_calentamiento_ab_rejects_nonfinite_and_boolean[nan]
+FAILED tests/test_reloj_atascado.py::test_calentamiento_ab_rejects_nonfinite_and_boolean[inf]
+FAILED tests/test_reloj_atascado.py::test_calentamiento_ab_rejects_nonfinite_and_boolean[-inf]
+FAILED tests/test_reloj_atascado.py::test_calentamiento_ab_rejects_nonfinite_and_boolean[True]
+FAILED tests/test_reloj_atascado.py::test_calentamiento_ab_rejects_nonfinite_and_boolean[False]
+5 failed, 143 deselected in 0.26s
+
+exit=1

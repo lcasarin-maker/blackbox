@@ -1,0 +1,38 @@
+python3 -m pytest -q tests/test_reloj_atascado.py -k calentamiento_ab_signal_during_spawn
+FFFF                                                                     [100%]
+=================================== FAILURES ===================================
+_____________ test_calentamiento_ab_signal_during_spawn[signals0] ______________
+tests/test_reloj_atascado.py:1139: in test_calentamiento_ab_signal_during_spawn
+    assert not Path(f"/proc/{pid}").exists()
+E   AssertionError: assert not True
+E    +  where True = exists()
+E    +    where exists = PosixPath('/proc/521990').exists
+E    +      where PosixPath('/proc/521990') = Path('/proc/521990')
+_____________ test_calentamiento_ab_signal_during_spawn[signals1] ______________
+tests/test_reloj_atascado.py:1139: in test_calentamiento_ab_signal_during_spawn
+    assert not Path(f"/proc/{pid}").exists()
+E   AssertionError: assert not True
+E    +  where True = exists()
+E    +    where exists = PosixPath('/proc/521993').exists
+E    +      where PosixPath('/proc/521993') = Path('/proc/521993')
+_____________ test_calentamiento_ab_signal_during_spawn[signals2] ______________
+tests/test_reloj_atascado.py:1139: in test_calentamiento_ab_signal_during_spawn
+    assert not Path(f"/proc/{pid}").exists()
+E   AssertionError: assert not True
+E    +  where True = exists()
+E    +    where exists = PosixPath('/proc/521996').exists
+E    +      where PosixPath('/proc/521996') = Path('/proc/521996')
+_____________ test_calentamiento_ab_signal_during_spawn[signals3] ______________
+tests/test_reloj_atascado.py:1139: in test_calentamiento_ab_signal_during_spawn
+    assert not Path(f"/proc/{pid}").exists()
+E   AssertionError: assert not True
+E    +  where True = exists()
+E    +    where exists = PosixPath('/proc/522001').exists
+E    +      where PosixPath('/proc/522001') = Path('/proc/522001')
+=========================== short test summary info ============================
+FAILED tests/test_reloj_atascado.py::test_calentamiento_ab_signal_during_spawn[signals0]
+FAILED tests/test_reloj_atascado.py::test_calentamiento_ab_signal_during_spawn[signals1]
+FAILED tests/test_reloj_atascado.py::test_calentamiento_ab_signal_during_spawn[signals2]
+FAILED tests/test_reloj_atascado.py::test_calentamiento_ab_signal_during_spawn[signals3]
+4 failed, 148 deselected in 0.54s
+exit=1

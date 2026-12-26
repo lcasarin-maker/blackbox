@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import signal
@@ -295,34 +296,63 @@ AB_CHILD_TIMEOUT_SECONDS = 120
 def _ab_child(calentamiento: int) -> dict[str, Any]:
     command = [str(Path(__file__).resolve().parents[1] / "bin" / "bb"), "reloj", "--prueba",
                "--calentamiento", str(calentamiento)]
+    caught: list[int] = []
     def terminate(signum: int, frame: Any) -> None:
-        raise SystemExit(128 + signum)
+        if not caught:
+            caught.append(signum)
 
-    previous = {sig: signal.signal(sig, terminate) for sig in (signal.SIGTERM, signal.SIGHUP)}
+    previous = {}
+    child = None
+    failure = None
+    stdout = ""
     try:
+        for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            handler = signal.getsignal(sig)
+            previous[sig] = handler
+            if handler != signal.SIG_IGN:
+                signal.signal(sig, terminate)
         child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
-        try:
-            stdout, _ = child.communicate(timeout=AB_CHILD_TIMEOUT_SECONDS)
-        finally:
+        deadline = time.monotonic() + AB_CHILD_TIMEOUT_SECONDS
+        while not caught:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise subprocess.TimeoutExpired(command, AB_CHILD_TIMEOUT_SECONDS)
+            try:
+                stdout, _ = child.communicate(timeout=min(remaining, 0.1))
+                break
+            except subprocess.TimeoutExpired:
+                continue
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        failure = f"Child failed: {type(exc).__name__}"
+    finally:
+        if child is not None:
             try:
                 os.killpg(child.pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
-            child.wait()
-        try:
-            result = json.loads(stdout)
-        except ValueError:
-            return {"estado": "INDETERMINADO", "motivo": "Child returned invalid JSON"}
-        if not isinstance(result, dict):
-            return {"estado": "INDETERMINADO", "motivo": "Child returned a non-object JSON value"}
-        if child.returncode != 0 and result.get("estado") == "SANO":
-            return {"estado": "INDETERMINADO", "motivo": f"Child failed: exit {child.returncode}"}
-        return result
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        return {"estado": "INDETERMINADO", "motivo": f"Child failed: {type(exc).__name__}"}
-    finally:
+            try:
+                child.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                failure = "Child did not exit after SIGKILL"
         for sig, handler in previous.items():
             signal.signal(sig, handler)
+    if failure == "Child did not exit after SIGKILL":
+        return {"estado": "INDETERMINADO", "motivo": failure}
+    if caught:
+        if caught[0] == signal.SIGINT:
+            raise KeyboardInterrupt
+        raise SystemExit(128 + caught[0])
+    if failure:
+        return {"estado": "INDETERMINADO", "motivo": failure}
+    try:
+        result = json.loads(stdout)
+    except ValueError:
+        return {"estado": "INDETERMINADO", "motivo": "Child returned invalid JSON"}
+    if not isinstance(result, dict):
+        return {"estado": "INDETERMINADO", "motivo": "Child returned a non-object JSON value"}
+    if child.returncode != 0 and result.get("estado") == "SANO":
+        return {"estado": "INDETERMINADO", "motivo": f"Child failed: exit {child.returncode}"}
+    return result
 
 
 def ab(n: int, mide: Callable[..., dict[str, Any]] | None = None, sleep: Callable[[float], None] | None = None) -> dict[str, Any]:
@@ -349,10 +379,14 @@ def ab(n: int, mide: Callable[..., dict[str, Any]] | None = None, sleep: Callabl
             order.append(brazo)
             sleep(AB_REST_SECONDS)
             v = mide(calentamiento=cal)
-            if v.get("estado") == "SANO" and v.get("tflops_valido") is True and isinstance(v.get("tflops"), (int, float)):
+            if v.get("estado") == "SANO" and v.get("tflops_valido") is True and type(v.get("tflops")) in (int, float) and math.isfinite(v["tflops"]):
                 brazos[brazo].append(float(v["tflops"]))
             else:
-                no_corrio.append({"corrida": i + 1, "brazo": brazo, "estado": v.get("estado"), "motivo": v.get("tflops_motivo") or v.get("motivo")})
+                no_corrio.append({"corrida": i + 1, "brazo": brazo, "estado": v.get("estado"), "motivo": v.get("tflops_motivo") or v.get("motivo") or ("Invalid TFLOPS value" if v.get("estado") == "SANO" else None)})
+                if v.get("motivo") == "Child did not exit after SIGKILL":
+                    break
+        if no_corrio and no_corrio[-1]["motivo"] == "Child did not exit after SIGKILL":
+            break
     out: dict[str, Any] = {"n": n, "calentamiento_matmuls": CALENTAMIENTO_MATMULS, "could_not_run": len(no_corrio), "no_corrio": no_corrio, "reposo_segundos": AB_REST_SECONDS, "orden": order}
     for brazo, xs in brazos.items():
         out[brazo] = {"tflops": xs, "mediana": statistics.median(xs) if xs else None, "rango": round(max(xs) - min(xs), 2) if xs else None}
