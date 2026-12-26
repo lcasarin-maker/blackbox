@@ -995,12 +995,9 @@ def test_calentamiento_ab_unknown_gpu_state_is_could_not_run_without_loading(mon
     assert calls == []
 
 
-@pytest.mark.parametrize("n", [3, 5])
-@pytest.mark.parametrize("position", range(10))
+@pytest.mark.parametrize("n,position", [(n, position) for n in (3, 5) for position in range(2 * n)])
 @pytest.mark.parametrize("kind", ["missing", "throttle", "stuck"])
 def test_ab_rejects_unhealthy_measurement(n: int, position: int, kind: str) -> None:
-    if position >= 2 * n:
-        pytest.skip("position outside run")
     rows = {"missing": [], "throttle": [_f(96, 1200, thr="0x8")] * 8,
             "stuck": [_f(96, 600)] * 8}[kind]
     bad = {**r.decide(rows, minimas=8, tflops=70), "tflops": 70, "tflops_valido": True}
@@ -1035,6 +1032,7 @@ def test_ab_child_failures_and_cleanup(monkeypatch: pytest.MonkeyPatch, failure:
     instances = []
     class Child:
         returncode = None
+        pid = 12345
         def __init__(self, command, **kwargs):
             assert command[-4:] == ["reloj", "--prueba", "--calentamiento", "10"]
             instances.append(self)
@@ -1052,6 +1050,7 @@ def test_ab_child_failures_and_cleanup(monkeypatch: pytest.MonkeyPatch, failure:
         def wait(self):
             return self.returncode
     monkeypatch.setattr(r.subprocess, "Popen", Child)
+    monkeypatch.setattr(r.os, "killpg", lambda pid, sig: instances[-1].kill())
     if failure == "interrupt":
         with pytest.raises(KeyboardInterrupt):
             r._ab_child(10)
@@ -1061,3 +1060,43 @@ def test_ab_child_failures_and_cleanup(monkeypatch: pytest.MonkeyPatch, failure:
         assert result["could_not_run"] == 6
         assert result["veredicto"].startswith("COULD_NOT_RUN")
         assert all(child.returncode is not None for child in instances)
+
+
+@pytest.mark.parametrize("mode", ["timeout", "interrupt", "sigterm"])
+def test_ab_process_group_cleanup(tmp_path: Path, mode: str) -> None:
+    import signal
+    import threading
+    import time
+
+    fake = tmp_path / "python3"
+    pidfile = tmp_path / "pid"
+    fake.write_text('#!/bin/sh\nprintf "%s" "$$" > "$PIDFILE.tmp"\nmv "$PIDFILE.tmp" "$PIDFILE"\nexec tail -f /dev/null >/dev/null 2>&1\n', encoding="utf-8")
+    fake.chmod(0o755)
+    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "PIDFILE": str(pidfile)}
+    code = ("from tools import reloj_atascado as r; "
+            f"r.AB_CHILD_TIMEOUT_SECONDS = {1 if mode == 'timeout' else 20}; "
+            "r._ab_child(0)")
+    driver = subprocess.Popen([sys.executable, "-c", code], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    pid = None
+    try:
+        deadline = time.monotonic() + 5
+        while not pidfile.exists() and time.monotonic() < deadline:
+            threading.Event().wait(0.01)
+        assert pidfile.exists()
+        pid = int(pidfile.read_text())
+        if mode != "timeout":
+            driver.send_signal(signal.SIGINT if mode == "interrupt" else signal.SIGTERM)
+        driver.communicate(timeout=5)
+        deadline = time.monotonic() + 2
+        while Path(f"/proc/{pid}").exists() and time.monotonic() < deadline:
+            threading.Event().wait(0.01)
+        assert not Path(f"/proc/{pid}").exists()
+    finally:
+        if driver.poll() is None:
+            driver.kill()
+            driver.wait()
+        if pid is not None:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass

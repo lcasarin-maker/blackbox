@@ -98,3 +98,5 @@ Límite: el `close_check` valida el contenido, no la procedencia; un JSON comple
 Cada corrida usa un proceso nuevo de `bb reloj --prueba`, con 30 segundos de reposo previos, incluida la primera. El JSON declara el reposo y el orden; sólo se aceptan corridas `SANO` con TFLOP/s válidos. Los fallos de proceso, plazo o JSON producen `COULD_NOT_RUN`.
 
 Para `bb reloj --ab 5`, el reposo suma 5 minutos y la carga nominal 2.5 minutos: al menos ~7.5 minutos más arranque y sobrecarga. El plazo máximo de cada proceso es 120 segundos, por lo que diez plazos agotados sumarían hasta ~25 minutos más sobrecarga. No se midió cuánto reposo basta para volver al estado frío; 30 segundos es una elección del instrumento, no una garantía. El A/B real sigue pendiente y no debe ejecutarse durante este encargo.
+
+Una corrida `ATASCADO` ejecuta la captura de incidente habitual de `bb reloj --prueba`; el plazo de 120 segundos puede interrumpirla y dejarla incompleta.

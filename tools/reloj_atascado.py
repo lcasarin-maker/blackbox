@@ -30,6 +30,7 @@ import argparse
 import json
 import os
 import re
+import signal
 import shutil
 import statistics
 import subprocess
@@ -294,14 +295,20 @@ AB_CHILD_TIMEOUT_SECONDS = 120
 def _ab_child(calentamiento: int) -> dict[str, Any]:
     command = [str(Path(__file__).resolve().parents[1] / "bin" / "bb"), "reloj", "--prueba",
                "--calentamiento", str(calentamiento)]
+    def terminate(signum: int, frame: Any) -> None:
+        raise SystemExit(128 + signum)
+
+    previous = signal.signal(signal.SIGTERM, terminate)
     try:
-        child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
         try:
             stdout, _ = child.communicate(timeout=AB_CHILD_TIMEOUT_SECONDS)
         finally:
-            if child.poll() is None:
-                child.kill()
-                child.wait()
+            try:
+                os.killpg(child.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            child.wait()
         try:
             result = json.loads(stdout)
         except ValueError:
@@ -313,6 +320,8 @@ def _ab_child(calentamiento: int) -> dict[str, Any]:
         return result
     except (OSError, subprocess.TimeoutExpired) as exc:
         return {"estado": "INDETERMINADO", "motivo": f"Child failed: {type(exc).__name__}"}
+    finally:
+        signal.signal(signal.SIGTERM, previous)
 
 
 def ab(n: int, mide: Callable[..., dict[str, Any]] | None = None, sleep: Callable[[float], None] | None = None) -> dict[str, Any]:
