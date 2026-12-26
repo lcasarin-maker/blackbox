@@ -218,6 +218,10 @@ FALSOS_POSITIVOS_CONOCIDOS = [
     {"ventana": ("2026-12-22 16:39", "2026-12-22 16:47"),
      "ficha": "DEBT-COLAPSO-CONFINADO-A-APP-SLICE-REINICIA-LA-MAQUINA-ENTERA-01",
      "motivo": "6 min de PSI full 16-68 confinado a app.slice (orca-runtime, orca-ide, gh) con MemAvailable 32.2-32.5 GB y zombies=0; motor sano"},
+    {"ventana": ("2026-12-26 08:33", "2026-12-26 08:39"),
+     "ficha": "DEBT-COLAPSO-CONFINADO-A-APP-SLICE-REINICIA-LA-MAQUINA-ENTERA-01",
+     "motivo": "6 min de PSI full del host 13-51 con swap agotado y app.slice en 5-16 (docker.slice y system.slice en 0.0), MemAvailable >= 32 GB y "
+               "zombies=0; se recupero sin reinicio y con el motor sano. Punto ciego: DEBT-PRESION-SLICE-ORCA-INVISIBLE-01"},
 ]
 
 

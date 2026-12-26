@@ -79,3 +79,11 @@ Cada una exige una prueba con control negativo antes de tocar el watchdog, porqu
 - `~/.local/share/blackbox/interruptores.json` (modificado por última vez el 2026-11-26) dice `"atasco_confinado": "actuar"`; los votos del 2026-10-30 y del 2026-12-01 mandan `observar`. No consta quién lo cambió. No se modificó.
 - `bb-usable.service` está deshabilitado y es el lector de ese interruptor. **Antes de volver a habilitarlo hay que poner `atasco_confinado` en `observar`**, salvo voto nuevo de Luis.
 - La parte del `close_check` que busca `actuar` en el archivo pasa por este desajuste y no acredita el cierre.
+
+## Medido 2026-12-26 08:33-08:38: atasco sin reinicio que no cabe en `app.slice`
+
+- PSI full del host por minuto: 12.96, 42.04, 32.16, 48.05, 50.73, 50.39; a las 08:39 bajó a 0.38. `app.slice` marcó 5.37 a 15.77; `docker.slice` y `system.slice`, 0.0.
+- El swap libre llegó a 0 a las 08:34. `MemAvailable` se mantuvo en 32 GB o más, sin zombies, y el motor siguió vivo.
+- `bb-usable` declaró COLAPSO a las 08:37:40 (clase `confinado`) y a las 08:38:10 lo clasificó `general`; dos lecturas bajas cortaron la racha a las 08:39:10. No hubo reinicio.
+- La ventana queda en `FALSOS_POSITIVOS_CONOCIDOS`. El origen que los instrumentos no leen se sigue en `DEBT-PRESION-SLICE-ORCA-INVISIBLE-01`.
+- El interruptor `atasco_confinado` está hoy en `observar`, conforme a los votos.
