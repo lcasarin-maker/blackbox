@@ -1,0 +1,5 @@
+2026-12-26
+$ test "$(cat /proc/sys/kernel/hung_task_timeout_secs)" -ge 600 && cmp -s adopted/system-config/etc_sysctl.d_99-freeze-panic.conf /etc/sysctl.d/99-freeze-panic.conf
+rc=0
+$ cat /proc/sys/kernel/hung_task_timeout_secs
+600
