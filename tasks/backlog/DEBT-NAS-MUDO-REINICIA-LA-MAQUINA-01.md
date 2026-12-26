@@ -9,6 +9,7 @@ origin: measured
 created: 2026-12-26
 efecto: real
 tipo_tarea: delicado
+madurez: lista
 depende_de: []
 owns: ["adopted/system-config/etc_sysctl.d_99-freeze-panic.conf", "tasks/backlog/DEBT-NAS-MUDO-REINICIA-LA-MAQUINA-01.md"]
 close_check: {"cmd": "test \"$(cat /proc/sys/kernel/hung_task_timeout_secs)\" -ge 600 && cmp -s adopted/system-config/etc_sysctl.d_99-freeze-panic.conf /etc/sysctl.d/99-freeze-panic.conf", "expect": "exit_zero", "ejercita": "real", "porque": "Lee el plazo que el kernel aplica y exige que el archivo instalado sea el versionado. Hoy el plazo es 120."}

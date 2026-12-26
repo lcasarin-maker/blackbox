@@ -7,7 +7,7 @@ raw netconsole lines from line 673799 (this boot): 65
 ssh rc=0
 # local correlation: same monotonic stamp (us) as the received lines
 $ journalctl --list-boots | tail -1
-  0 c24c2b4ee0974facb1ffc5498209a099 Tue 2026-12-15 22:49:07 CST Fri 2026-12-25 02:14:11 CST
+  0 <boot-id> Tue 2026-12-15 22:49:07 CST Fri 2026-12-25 02:14:11 CST
 $ journalctl -k -b -o short-monotonic | grep -E 'NVDA830[123]:00.*pwrap probe failed'
 [    9.372225] <host> kernel: sof-audio-acpi-mt8901 NVDA8301:00: error -ENODEV: pwrap probe failed for \_SB_.DSP1
 [    9.372905] <host> kernel: sof-audio-acpi-mt8901 NVDA8302:00: error -ENODEV: pwrap probe failed for \_SB_.DSP2
