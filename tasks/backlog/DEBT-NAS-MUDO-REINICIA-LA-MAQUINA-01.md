@@ -21,8 +21,8 @@ En el tramo final no hay errores de GPU. El único aviso de memoria es el de un 
 
 `/etc/fstab` monta el NAS con `hard`: las escrituras esperan sin límite, que es lo correcto para no perder datos. Cambiarlo a `soft` puede devolver errores de escritura a medias.
 
-## Propuesta, pendiente de Luis
+## Decisión de Luis, 2026-12-26
 
 Subir `hung_task_timeout_secs` de 120 a 600. Un NAS mudo menos de diez minutos deja de reiniciar la máquina; un cuelgue real de tareas tarda hasta diez minutos más en provocar el pánico. Los pánicos por bloqueo de CPU (`softlockup_panic`) siguen igual. Una caída del NAS más larga durante una escritura aún reiniciaría la máquina.
 
-Requiere `sudo` de Luis. Reversión: volver a 120 en el mismo archivo y recargar `sysctl`.
+La copia versionada ya dice 600. Falta que Luis la instale con `sudo`; hasta entonces el kernel aplica 120 y la ficha sigue abierta. Reversión: volver a 120 en el mismo archivo y recargar `sysctl`.
