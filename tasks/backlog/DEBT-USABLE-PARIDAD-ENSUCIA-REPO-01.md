@@ -12,7 +12,7 @@ efecto: codigo
 close_check: {"cmd": "test -z \"$(git status --porcelain -- tasks/evidence/BB-RUST-USABLE-PARIDAD-01)\" && cargo test --locked --test usable_paridad close_check_runs_subject_and_negative_in_private_bwrap 2>&1 | grep -q '1 passed' && test -z \"$(git status --porcelain -- tasks/evidence/BB-RUST-USABLE-PARIDAD-01)\"", "expect": "exit_zero", "porque": "Exige que la prueba corra de verdad y deje intacta la evidencia versionada. Hoy modifica sandbox-summary.txt y crea trazas nuevas."}
 ---
 
-Medido el 2026-12-26 sobre `master`: `cargo test --test usable_paridad` modificó `sandbox-summary.txt` y dejó diez archivos nuevos en `tasks/evidence/BB-RUST-USABLE-PARIDAD-01/ejecucion/`, porque ese es su destino por defecto (`tests/usable_paridad.rs:1004`).
+Medido el 2026-12-26 sobre `master`: `cargo test --test usable_paridad` modificó `sandbox-summary.txt` y dejó nueve archivos nuevos en `tasks/evidence/BB-RUST-USABLE-PARIDAD-01/ejecucion/`, porque ese es su destino por defecto (`tests/usable_paridad.rs:1004`).
 
 En un árbol de sólo lectura, como el de los revisores, la prueba falla por la misma causa (`Read-only file system`) y su resultado queda sin medir.
 
