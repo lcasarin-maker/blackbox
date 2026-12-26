@@ -1,0 +1,11 @@
+# Extract of the pstore dmesg of the 2026-12-15 panic; addresses replaced, UFW lines omitted.
+<5>[387593.946544] nfs: server <nas> not responding, still trying
+<5>[387593.946553] nfs: server <nas> not responding, still trying
+<5>[387593.946553] nfs: server <nas> not responding, still trying
+<3>[387688.156045] INFO: task rsync:2449177 blocked for more than 122 seconds.
+<6>[387688.156095]  folio_wait_writeback+0x64/0x188
+<6>[387688.156102]  nfs_write_begin+0xec/0x718 [nfs]
+<6>[387688.156125]  nfs_file_write+0x348/0x480 [nfs]
+<0>[387688.156173] Kernel panic - not syncing: hung_task: blocked tasks
+<4>[387688.172557] CPU: 15 UID: 0 PID: 145 Comm: khungtaskd Kdump: loaded Tainted: G        W  O        7.0.0-1027-nvidia #28~24.04.1-Ubuntu PREEMPT(lazy) 
+# total 'not responding' lines in the saved buffer: 52
