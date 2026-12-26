@@ -298,7 +298,7 @@ def _ab_child(calentamiento: int) -> dict[str, Any]:
     def terminate(signum: int, frame: Any) -> None:
         raise SystemExit(128 + signum)
 
-    previous = signal.signal(signal.SIGTERM, terminate)
+    previous = {sig: signal.signal(sig, terminate) for sig in (signal.SIGTERM, signal.SIGHUP)}
     try:
         child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
         try:
@@ -321,7 +321,8 @@ def _ab_child(calentamiento: int) -> dict[str, Any]:
     except (OSError, subprocess.TimeoutExpired) as exc:
         return {"estado": "INDETERMINADO", "motivo": f"Child failed: {type(exc).__name__}"}
     finally:
-        signal.signal(signal.SIGTERM, previous)
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
 
 
 def ab(n: int, mide: Callable[..., dict[str, Any]] | None = None, sleep: Callable[[float], None] | None = None) -> dict[str, Any]:

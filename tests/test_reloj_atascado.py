@@ -1051,6 +1051,7 @@ def test_ab_child_failures_and_cleanup(monkeypatch: pytest.MonkeyPatch, failure:
             return self.returncode
     monkeypatch.setattr(r.subprocess, "Popen", Child)
     monkeypatch.setattr(r.os, "killpg", lambda pid, sig: instances[-1].kill())
+    handlers = {sig: r.signal.getsignal(sig) for sig in (r.signal.SIGTERM, r.signal.SIGHUP)}
     if failure == "interrupt":
         with pytest.raises(KeyboardInterrupt):
             r._ab_child(10)
@@ -1060,9 +1061,10 @@ def test_ab_child_failures_and_cleanup(monkeypatch: pytest.MonkeyPatch, failure:
         assert result["could_not_run"] == 6
         assert result["veredicto"].startswith("COULD_NOT_RUN")
         assert all(child.returncode is not None for child in instances)
+    assert all(r.signal.getsignal(sig) == handler for sig, handler in handlers.items())
 
 
-@pytest.mark.parametrize("mode", ["timeout", "interrupt", "sigterm"])
+@pytest.mark.parametrize("mode", ["timeout", "interrupt", "sigterm", "sighup"])
 def test_ab_process_group_cleanup(tmp_path: Path, mode: str) -> None:
     import signal
     import threading
@@ -1085,7 +1087,7 @@ def test_ab_process_group_cleanup(tmp_path: Path, mode: str) -> None:
         assert pidfile.exists()
         pid = int(pidfile.read_text())
         if mode != "timeout":
-            driver.send_signal(signal.SIGINT if mode == "interrupt" else signal.SIGTERM)
+            driver.send_signal({"interrupt": signal.SIGINT, "sigterm": signal.SIGTERM, "sighup": signal.SIGHUP}[mode])
         driver.communicate(timeout=5)
         deadline = time.monotonic() + 2
         while Path(f"/proc/{pid}").exists() and time.monotonic() < deadline:
