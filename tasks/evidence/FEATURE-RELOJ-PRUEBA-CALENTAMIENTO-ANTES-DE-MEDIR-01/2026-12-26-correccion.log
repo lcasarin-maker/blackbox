@@ -1,0 +1,20 @@
+$ python3 -m pytest -q -p no:cacheprovider tests/test_reloj_atascado.py -k "invalid_utf8 or huge_integer" (base ee771bf9)
+E   OverflowError: int too large to convert to float
+=========================== short test summary info ============================
+FAILED tests/test_reloj_atascado.py::test_calentamiento_ab_child_invalid_utf8[stdout]
+FAILED tests/test_reloj_atascado.py::test_calentamiento_ab_child_invalid_utf8[stderr]
+FAILED tests/test_reloj_atascado.py::test_calentamiento_ab_main_sixth_invalid_utf8
+FAILED tests/test_reloj_atascado.py::test_calentamiento_ab_rejects_huge_integer
+4 failed, 158 deselected in 3.28s
+
+$ python3 -m pytest -q -p no:cacheprovider tests/test_reloj_atascado.py -k close_check_literal (base close_check)
+E    +  where True = <function test_calentamiento_close_check_literal.<locals>.run at 0xed055d083240>()
+=========================== short test summary info ============================
+FAILED tests/test_reloj_atascado.py::test_calentamiento_close_check_literal
+1 failed, 161 deselected in 1.37s
+
+$ python3 -m pytest -q -p no:cacheprovider tests/test_reloj_atascado.py
+........................................................................ [ 44%]
+........................................................................ [ 88%]
+..................                                                       [100%]
+162 passed in 6.53s

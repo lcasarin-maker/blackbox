@@ -311,7 +311,7 @@ def _ab_child(calentamiento: int) -> dict[str, Any]:
             previous[sig] = handler
             if handler != signal.SIG_IGN:
                 signal.signal(sig, terminate)
-        child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+        child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
         deadline = time.monotonic() + AB_CHILD_TIMEOUT_SECONDS
         while not caught:
             remaining = deadline - time.monotonic()
@@ -334,8 +334,12 @@ def _ab_child(calentamiento: int) -> dict[str, Any]:
                 child.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 failure = "Child did not exit after SIGKILL"
-        for sig, handler in previous.items():
-            signal.signal(sig, handler)
+        blocked = signal.pthread_sigmask(signal.SIG_BLOCK, previous)
+        try:
+            for sig, handler in previous.items():
+                signal.signal(sig, handler)
+        finally:
+            signal.pthread_sigmask(signal.SIG_SETMASK, blocked)
     if failure == "Child did not exit after SIGKILL":
         return {"estado": "INDETERMINADO", "motivo": failure}
     if caught:
@@ -346,13 +350,20 @@ def _ab_child(calentamiento: int) -> dict[str, Any]:
         return {"estado": "INDETERMINADO", "motivo": failure}
     try:
         result = json.loads(stdout)
-    except ValueError:
+    except (ValueError, UnicodeDecodeError):
         return {"estado": "INDETERMINADO", "motivo": "Child returned invalid JSON"}
     if not isinstance(result, dict):
         return {"estado": "INDETERMINADO", "motivo": "Child returned a non-object JSON value"}
     if child.returncode != 0 and result.get("estado") == "SANO":
         return {"estado": "INDETERMINADO", "motivo": f"Child failed: exit {child.returncode}"}
     return result
+
+
+def _finite_number(value: int | float) -> bool:
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
 
 
 def ab(n: int, mide: Callable[..., dict[str, Any]] | None = None, sleep: Callable[[float], None] | None = None) -> dict[str, Any]:
@@ -379,7 +390,7 @@ def ab(n: int, mide: Callable[..., dict[str, Any]] | None = None, sleep: Callabl
             order.append(brazo)
             sleep(AB_REST_SECONDS)
             v = mide(calentamiento=cal)
-            if v.get("estado") == "SANO" and v.get("tflops_valido") is True and type(v.get("tflops")) in (int, float) and math.isfinite(v["tflops"]):
+            if v.get("estado") == "SANO" and v.get("tflops_valido") is True and type(v.get("tflops")) in (int, float) and _finite_number(v["tflops"]):
                 brazos[brazo].append(float(v["tflops"]))
             else:
                 no_corrio.append({"corrida": i + 1, "brazo": brazo, "estado": v.get("estado"), "motivo": v.get("tflops_motivo") or v.get("motivo") or ("Invalid TFLOPS value" if v.get("estado") == "SANO" else None)})
@@ -680,7 +691,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--prueba", action="store_true", help="prueba activa de ~15 s con carga en la GPU")
     ap.add_argument("--arranque", action="store_true", help="prueba activa y registra el veredicto segun el interruptor reloj_arranque (lo corre bb-reloj-arranque.timer)")
     ap.add_argument("--completar-bug-report", metavar="CARPETA", help="uso interno: lo lanza la captura de incidente en una unidad transitoria")
-    ap.add_argument("--ab", type=int, metavar="N", help="A/B del calentamiento: N corridas de --prueba sin y N con calentamiento; carga la GPU ~2N x 15 s, solo con la GPU libre")
+    ap.add_argument("--ab", type=int, metavar="N", help="A/B del calentamiento: N corridas de --prueba sin y N con calentamiento; reposo de 30 s antes de cada corrida; carga la GPU ~2N x 15 s, solo con la GPU libre")
     ap.add_argument("--calentamiento", type=int, default=0, help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
     if a.completar_bug_report:

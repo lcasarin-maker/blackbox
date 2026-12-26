@@ -11,7 +11,7 @@ satd_family: BLIND_INSTRUMENT
 created: 2026-10-26
 efecto: real
 owns: ["tools/reloj_atascado.py", "tests/test_reloj_atascado.py", "tasks/backlog/FEATURE-RELOJ-PRUEBA-CALENTAMIENTO-ANTES-DE-MEDIR-01.md", "tasks/evidence/FEATURE-RELOJ-PRUEBA-CALENTAMIENTO-ANTES-DE-MEDIR-01/**"]
-close_check: {"cmd": "python3 -m pytest -q tests/test_reloj_atascado.py -k calentamiento && sed -n '/^{/,/^}/p' tasks/evidence/FEATURE-RELOJ-PRUEBA-CALENTAMIENTO-ANTES-DE-MEDIR-01/ab.txt | jq -es 'length == 1 and (.[0] | (.veredicto == \"SESGO_MEDIDO\" or .veredicto == \"DENTRO_DE_LA_DISPERSION\") and .could_not_run == 0 and .no_corrio == [] and .n >= 3 and (.sin.tflops | length) == .n and (.con.tflops | length) == .n)'", "expect": "exit_zero", "porque": "Exige las pruebas del instrumento y el A/B real: lee el unico bloque JSON de ab.txt (salida literal de `bb reloj --ab 5`) y pide veredicto SESGO_MEDIDO o DENTRO_DE_LA_DISPERSION, sin corridas fallidas y con n cifras por brazo. COULD_NOT_RUN, sin JSON o con dos bloques sale en rojo."}
+close_check: {"cmd": "python3 -m pytest -q tests/test_reloj_atascado.py -k calentamiento && sed -n '/^{/,/^}/p' tasks/evidence/FEATURE-RELOJ-PRUEBA-CALENTAMIENTO-ANTES-DE-MEDIR-01/ab.txt | jq -es 'length == 1 and (.[0] | (.veredicto == \"SESGO_MEDIDO\" or .veredicto == \"DENTRO_DE_LA_DISPERSION\") and .could_not_run == 0 and .no_corrio == [] and .n >= 3 and (.n | floor == .) and .reposo_segundos == 30 and .orden == [range(0; .n) | if . % 2 == 0 then (\"sin\", \"con\") else (\"con\", \"sin\") end] and (.sin.incompleto // false) == false and (.con.incompleto // false) == false and (.sin.tflops | length) == .n and (.con.tflops | length) == .n)'", "expect": "exit_zero", "porque": "Exige las pruebas del instrumento y el A/B real: lee el unico bloque JSON de ab.txt (salida literal de `bb reloj --ab 5`) y pide veredicto SESGO_MEDIDO o DENTRO_DE_LA_DISPERSION, sin corridas fallidas y con n cifras por brazo. COULD_NOT_RUN, sin JSON o con dos bloques sale en rojo."}
 ---
 
 ## Origen
@@ -110,3 +110,5 @@ La limpieza del grupo atiende señales sin interrumpir el arranque ni la limpiez
 La prueba del close_check busca una única ficha bajo `tasks/` desde la raíz del repositorio y verifica la ruta antes de sustituirla. Los procesos de prueba cubren SIGHUP heredado e ignorado y SIGINT durante la limpieza tras SIGTERM; comprueban salida, restauración y ausencia de procesos vivos.
 
 El rojo registrado contra `6b6707b7` contiene 13 casos fallidos: los cinco valores inválidos, las cuatro señales durante arranque, SIGHUP ignorado simulado, el plazo tras SIGKILL y los dos escenarios de señales con procesos reales. La búsqueda de ficha y el close_check pasan en esa base como caracterización: ejercitan la prueba y la ficha, no un comportamiento del módulo anterior. El A/B real sigue pendiente de Luis.
+
+Una corrida ATASCADO puede dejar viva la unidad del informe de fallo, pues está fuera del grupo de procesos del hijo.

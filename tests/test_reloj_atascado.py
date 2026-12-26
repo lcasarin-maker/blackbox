@@ -1180,6 +1180,7 @@ def test_calentamiento_close_check_literal(tmp_path: Path) -> None:
     assert original in condition
     condition = condition.replace(original, shlex.quote(str(path)))
     valid = {"veredicto": "SESGO_MEDIDO", "could_not_run": 0, "no_corrio": [], "n": 3,
+             "reposo_segundos": 30, "orden": ["sin", "con", "con", "sin", "sin", "con"],
              "sin": {"tflops": [1, 2, 3]}, "con": {"tflops": [1, 2, 3]}}
     def run() -> bool:
         return subprocess.run(["bash", "-c", condition], capture_output=True).returncode == 0
@@ -1193,6 +1194,12 @@ def test_calentamiento_close_check_literal(tmp_path: Path) -> None:
     write({**valid, "sin": {"tflops": [1, 2]}})
     assert not run()
     write({**valid, "con": {"tflops": [1, 2]}})
+    assert not run()
+    write({**valid, "sin": {"tflops": [1, 2, 3], "incompleto": True}})
+    assert not run()
+    write({**valid, "reposo_segundos": 0})
+    assert not run()
+    write({**valid, "orden": list(reversed(valid["orden"]))})
     assert not run()
     write({**valid, "could_not_run": 1})
     assert not run()
@@ -1319,3 +1326,32 @@ sys.exit(exit_code)
                 os.killpg(pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
+
+@pytest.mark.parametrize('stream', ['stdout', 'stderr'])
+def test_calentamiento_ab_child_invalid_utf8(monkeypatch, stream):
+    original = subprocess.Popen
+    code = "import os; os.write(1, %r); os.write(2, %r)" % (b'\xff' if stream == 'stdout' else b'{"estado":"SANO"}', b'\xff' if stream == 'stderr' else b'')
+    monkeypatch.setattr(r.subprocess, 'Popen', lambda *a, **kw: original([sys.executable, '-c', code], **kw))
+    result = r._ab_child(0)
+    assert result['estado'] == ('INDETERMINADO' if stream == 'stdout' else 'SANO')
+
+
+def test_calentamiento_ab_main_sixth_invalid_utf8(monkeypatch, capsys):
+    original = subprocess.Popen
+    calls = []
+    def spawn(*args, **kwargs):
+        calls.append(1)
+        payload = b'\xff' if len(calls) == 6 else b'{"estado":"SANO","tflops_valido":true,"tflops":77}'
+        return original([sys.executable, '-c', 'import os; os.write(1, %r)' % payload], **kwargs)
+    monkeypatch.setattr(r.subprocess, 'Popen', spawn)
+    monkeypatch.setattr(r, 'ocupantes', lambda: [])
+    monkeypatch.setattr(r.time, 'sleep', lambda _: None)
+    assert r.main(['--ab', '3']) == 2
+    result = json.loads(capsys.readouterr().out)
+    assert result['could_not_run'] == 1
+    assert sum(len(result[arm]['tflops']) for arm in ('sin', 'con')) == 5
+
+
+def test_calentamiento_ab_rejects_huge_integer():
+    result = r.ab(3, mide=lambda calentamiento: {'estado': 'SANO', 'tflops_valido': True, 'tflops': 10**399})
+    assert result['could_not_run'] == 6
