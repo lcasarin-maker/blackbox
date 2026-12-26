@@ -1,0 +1,8 @@
+$ python3 -m pytest -q tests/test_reloj_atascado.py -k ab_process_group_cleanup --tb=no
+FFF                                                                      [100%]
+=========================== short test summary info ============================
+FAILED tests/test_reloj_atascado.py::test_ab_process_group_cleanup[timeout]
+FAILED tests/test_reloj_atascado.py::test_ab_process_group_cleanup[interrupt]
+FAILED tests/test_reloj_atascado.py::test_ab_process_group_cleanup[sigterm]
+3 failed, 151 deselected in 7.61s
+exit=1

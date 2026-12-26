@@ -9,7 +9,9 @@ severity: P3
 origin: asserted
 satd_family: BLIND_INSTRUMENT
 created: 2026-10-26
-close_check: {"cmd": "python3 -m pytest -q tests/test_reloj_atascado.py -k \"calentamiento\" && grep -qx ab_calentamiento_medido tasks/evidence/FEATURE-RELOJ-PRUEBA-CALENTAMIENTO-ANTES-DE-MEDIR-01/ab.txt", "expect": "exit_zero", "porque": "Especificacion pendiente, no prueba existente: exige que los TFLOP/s excluyan la fase de calentamiento y que la ficha cargue la medicion A/B real (con y sin calentamiento) o declare could_not_run. 2026-10-30: las pruebas de calentamiento ya pasan (el codigo existe) pero la ficha exige el A/B real con la GPU libre; se exige tambien ab.txt con la salida literal de `bb reloj --ab 5` y la linea ab_calentamiento_medido."}
+efecto: real
+owns: ["tools/reloj_atascado.py", "tests/test_reloj_atascado.py", "tasks/backlog/FEATURE-RELOJ-PRUEBA-CALENTAMIENTO-ANTES-DE-MEDIR-01.md", "tasks/evidence/FEATURE-RELOJ-PRUEBA-CALENTAMIENTO-ANTES-DE-MEDIR-01/**"]
+close_check: {"cmd": "python3 -m pytest -q tests/test_reloj_atascado.py -k calentamiento && sed -n '/^{/,/^}/p' tasks/evidence/FEATURE-RELOJ-PRUEBA-CALENTAMIENTO-ANTES-DE-MEDIR-01/ab.txt | jq -es 'length == 1 and (.[0] | (.veredicto == \"SESGO_MEDIDO\" or .veredicto == \"DENTRO_DE_LA_DISPERSION\") and .could_not_run == 0 and .no_corrio == [] and .n >= 3 and (.n | floor == .) and .reposo_segundos == 30 and .orden == [range(0; .n) | if . % 2 == 0 then (\"sin\", \"con\") else (\"con\", \"sin\") end] and (.sin.incompleto // false) == false and (.con.incompleto // false) == false and (.sin.tflops | length) == .n and (.con.tflops | length) == .n)'", "expect": "exit_zero", "porque": "Exige las pruebas del instrumento y el A/B real: lee el unico bloque JSON de ab.txt (salida literal de `bb reloj --ab 5`) y pide veredicto SESGO_MEDIDO o DENTRO_DE_LA_DISPERSION, sin corridas fallidas y con n cifras por brazo. COULD_NOT_RUN, sin JSON o con dos bloques sale en rojo."}
 ---
 
 ## Origen
@@ -46,7 +48,7 @@ Escrito el instrumento del A/B, sin cambiar la medicion por defecto:
   y fuera de `hechos`; la salida declara `calentamiento` (una medicion sin calentar se distingue de una calentada). Por
   defecto 0, la de siempre: el sesgo sigue siendo hipotesis.
 - `ab(n)` y `bb reloj --ab N`: N corridas sin y N con `CALENTAMIENTO_MATMULS` (10, como el script del hilo 387029),
-  alternando el orden en cada par; mediana y rango (max - min) literales por brazo. Solo cuentan los TFLOP/s con
+  alternando el orden en cada par; mediana y rango (max - min) literales por brazo. Solo cuentan las corridas `SANO` con TFLOP/s y
   `tflops_valido: true`; una corrida con la GPU ocupada o que no pudo cargar va a `no_corrio` y el veredicto es
   `COULD_NOT_RUN` (sale 2), nunca una cifra. Con todo valido: `SESGO_MEDIDO` si la diferencia de medianas supera el mayor
   rango, `DENTRO_DE_LA_DISPERSION` si no. N < 3 es `COULD_NOT_RUN`.
@@ -76,3 +78,46 @@ Corregir antes de cerrar esta ficha (el A/B `bb reloj --ab 5` con GPU libre sigu
 - `tools/reloj_atascado.py`, `ab()`: el segundo `if n < AB_MINIMO` es inalcanzable.
 - `ab()` con `n < 0` devuelve un `could_not_run` negativo.
 - Falta prueba del preflight con `ocupantes()` igual a `None`.
+
+## Correcciones 2026-12-25 (sigue ABIERTA: falta el A/B real)
+
+Resueltos los pendientes de la revisión ciega 2026-12-03:
+
+- `ab()`: retirado el segundo `if n < AB_MINIMO`, que era inalcanzable.
+- `ab()` con `n < 0`: `could_not_run` es 0 y el veredicto sigue siendo `COULD_NOT_RUN`.
+- Añadida la prueba del preflight con `ocupantes()` igual a `None`. La guarda ya existía, así que pasa en la base; su control
+  negativo es la mutación que trata `None` como GPU libre.
+- `close_check` endurecido: ya no usa la línea marcador. Lee el JSON de `ab.txt`. Para medir, reemplazar `ab.txt` con la
+  salida de `bb reloj --ab 5` (un solo bloque JSON; puede llevar líneas de texto alrededor).
+
+Límite: el `close_check` valida el contenido, no la procedencia; un JSON completo escrito a mano también pasaría.
+
+
+## Corrección del A/B 2026-12-26 (sigue ABIERTA)
+
+Cada corrida usa un proceso nuevo de `bb reloj --prueba`, con 30 segundos de reposo previos, incluida la primera. El JSON declara el reposo y el orden; sólo se aceptan corridas `SANO` con TFLOP/s válidos. Los fallos de proceso, plazo o JSON producen `COULD_NOT_RUN`.
+
+Para `bb reloj --ab 5`, el reposo suma 5 minutos y la carga nominal 2.5 minutos: al menos ~7.5 minutos más arranque y sobrecarga. El plazo máximo de cada proceso es 120 segundos, por lo que diez plazos agotados sumarían hasta ~25 minutos más sobrecarga. No se midió cuánto reposo basta para volver al estado frío; 30 segundos es una elección del instrumento, no una garantía. El A/B real sigue pendiente y no debe ejecutarse durante este encargo.
+
+Una corrida `ATASCADO` ejecuta la captura de incidente habitual de `bb reloj --prueba`; el plazo de 120 segundos puede interrumpirla y dejarla incompleta.
+
+## Corrección posterior a revisión (sigue ABIERTA)
+
+La limpieza del grupo atiende señales sin interrumpir el arranque ni la limpieza, conserva señales ignoradas y limita la espera tras SIGKILL. El A/B rechaza TFLOP/s no finitos y booleanos y se detiene si el hijo no termina tras SIGKILL. Las pruebas del A/B entran en el filtro del close_check. El A/B real sigue pendiente de Luis.
+
+## Cobertura adicional 2026-12-26 (sigue ABIERTA)
+
+La prueba del close_check busca una única ficha bajo `tasks/` desde la raíz del repositorio y verifica la ruta antes de sustituirla. Los procesos de prueba cubren SIGHUP heredado e ignorado y SIGINT durante la limpieza tras SIGTERM; comprueban salida, restauración y ausencia de procesos vivos.
+
+El rojo registrado contra `6b6707b7` contiene 13 casos fallidos: los cinco valores inválidos, las cuatro señales durante arranque, SIGHUP ignorado simulado, el plazo tras SIGKILL y los dos escenarios de señales con procesos reales. La búsqueda de ficha y el close_check pasan en esa base como caracterización: ejercitan la prueba y la ficha, no un comportamiento del módulo anterior. El A/B real sigue pendiente de Luis.
+
+Una corrida ATASCADO puede dejar viva la unidad del informe de fallo, pues está fuera del grupo de procesos del hijo.
+
+## Revisión independiente 2026-12-26: aprobada, con pendientes menores antes de cerrar (sigue ABIERTA)
+
+Sujeto `4954ea59`, sin defectos que impidan integrar. Corregir antes de cerrar esta ficha:
+
+- Un JSON del hijo anidado miles de veces lanza `RecursionError` y un `motivo` con un sustituto suelto lanza `UnicodeEncodeError`: ambos deben dar `COULD_NOT_RUN` y conservar las demás lecturas. Medido con sondas; por lectura, el hijo real no emite esas salidas.
+- El `close_check` acepta lecturas nulas o de texto y `SESGO_MEDIDO` con cifras idénticas en ambos brazos.
+- `ab` descarta el stderr del hijo sin diagnóstico y no contrasta el calentamiento devuelto con el pedido.
+- Por lectura, sin ejecutar: en una corrida `ATASCADO`, un proceso lanzado con `sudo -n bb-root-run` no recibe el SIGKILL del usuario y puede sobrevivir al plazo. La corrida `ATASCADO` nunca cuenta como válida.

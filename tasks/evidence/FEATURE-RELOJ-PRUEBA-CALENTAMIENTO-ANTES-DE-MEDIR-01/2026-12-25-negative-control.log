@@ -1,0 +1,22 @@
+# negative control in a scratch copy of the base tool: 'if ajenos is None or ajenos:' -> 'if ajenos:'
+$ python3 -m pytest -q -p no:cacheprovider tests/test_reloj_atascado.py -k unknown_gpu_state  (last 20 lines)
+  ],
+  "mediana": 77.0,
+  "rango": 0.0
+ },
+ "con": {
+  "tflops": [
+   77.0,
+   77.0,
+   77.0
+  ],
+  "mediana": 77.0,
+  "rango": 0.0
+ },
+ "diferencia_medianas": 0.0,
+ "rango_mayor": 0.0,
+ "veredicto": "DENTRO_DE_LA_DISPERSION"
+}
+=========================== short test summary info ============================
+FAILED tests/test_reloj_atascado.py::test_calentamiento_ab_unknown_gpu_state_is_could_not_run_without_loading
+1 failed, 85 deselected in 0.44s

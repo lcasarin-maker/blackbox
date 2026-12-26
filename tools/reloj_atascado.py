@@ -28,8 +28,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
+import signal
 import shutil
 import statistics
 import subprocess
@@ -287,14 +289,87 @@ CALENTAMIENTO_MATMULS = 10  # el script del hilo 387029: 10 matmuls con sincroni
 AB_MINIMO = 3  # con menos corridas por brazo el rango no es una dispersion
 
 
-def ab(n: int, mide: Callable[..., dict[str, Any]] | None = None) -> dict[str, Any]:
-    """El A/B que pide FEATURE-RELOJ-PRUEBA-CALENTAMIENTO-ANTES-DE-MEDIR-01: `n` corridas de `prueba` sin calentamiento y `n`
-    con `CALENTAMIENTO_MATMULS`, alternando el orden dentro de cada par (la deriva termica cae en los dos brazos). Solo cuentan
-    los TFLOP/s con `tflops_valido: true` (GPU libre): toda corrida que no lo sea va a `no_corrio` y entonces el veredicto es
-    COULD_NOT_RUN, nunca una cifra. Con todo valido: SESGO_MEDIDO si la diferencia de medianas supera el mayor rango
-    (max - min) de los dos brazos, DENTRO_DE_LA_DISPERSION si no. Carga la GPU ~2n x 15 s."""
+AB_REST_SECONDS = 30
+AB_CHILD_TIMEOUT_SECONDS = 120
+
+
+def _ab_child(calentamiento: int) -> dict[str, Any]:
+    command = [str(Path(__file__).resolve().parents[1] / "bin" / "bb"), "reloj", "--prueba",
+               "--calentamiento", str(calentamiento)]
+    caught: list[int] = []
+    def terminate(signum: int, frame: Any) -> None:
+        if not caught:
+            caught.append(signum)
+
+    previous = {}
+    child = None
+    failure = None
+    stdout = ""
+    try:
+        for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            handler = signal.getsignal(sig)
+            previous[sig] = handler
+            if handler != signal.SIG_IGN:
+                signal.signal(sig, terminate)
+        child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+        deadline = time.monotonic() + AB_CHILD_TIMEOUT_SECONDS
+        while not caught:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise subprocess.TimeoutExpired(command, AB_CHILD_TIMEOUT_SECONDS)
+            try:
+                stdout, _ = child.communicate(timeout=min(remaining, 0.1))
+                break
+            except subprocess.TimeoutExpired:
+                continue
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        failure = f"Child failed: {type(exc).__name__}"
+    finally:
+        if child is not None:
+            try:
+                os.killpg(child.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            try:
+                child.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                failure = "Child did not exit after SIGKILL"
+        blocked = signal.pthread_sigmask(signal.SIG_BLOCK, previous)
+        try:
+            for sig, handler in previous.items():
+                signal.signal(sig, handler)
+        finally:
+            signal.pthread_sigmask(signal.SIG_SETMASK, blocked)
+    if failure == "Child did not exit after SIGKILL":
+        return {"estado": "INDETERMINADO", "motivo": failure}
+    if caught:
+        if caught[0] == signal.SIGINT:
+            raise KeyboardInterrupt
+        raise SystemExit(128 + caught[0])
+    if failure:
+        return {"estado": "INDETERMINADO", "motivo": failure}
+    try:
+        result = json.loads(stdout)
+    except (ValueError, UnicodeDecodeError):
+        return {"estado": "INDETERMINADO", "motivo": "Child returned invalid JSON"}
+    if not isinstance(result, dict):
+        return {"estado": "INDETERMINADO", "motivo": "Child returned a non-object JSON value"}
+    if child.returncode != 0 and result.get("estado") == "SANO":
+        return {"estado": "INDETERMINADO", "motivo": f"Child failed: exit {child.returncode}"}
+    return result
+
+
+def _finite_number(value: int | float) -> bool:
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
+
+def ab(n: int, mide: Callable[..., dict[str, Any]] | None = None, sleep: Callable[[float], None] | None = None) -> dict[str, Any]:
+    """Compare healthy, valid measurements with a fixed rest before each run."""
     if n < AB_MINIMO:
-        return {"n": n, "calentamiento_matmuls": CALENTAMIENTO_MATMULS, "could_not_run": 2 * n, "no_corrio": [],
+        return {"n": n, "calentamiento_matmuls": CALENTAMIENTO_MATMULS, "could_not_run": 2 * max(n, 0), "no_corrio": [],
                 "veredicto": f"COULD_NOT_RUN: n={n} < {AB_MINIMO}; sin dispersion medible"}
     if mide is None:
         ajenos = ocupantes()
@@ -303,22 +378,29 @@ def ab(n: int, mide: Callable[..., dict[str, Any]] | None = None) -> dict[str, A
             return {"n": n, "calentamiento_matmuls": CALENTAMIENTO_MATMULS, "could_not_run": 2 * n,
                     "no_corrio": [{"corrida": 0, "brazo": "preflight", "estado": "INDETERMINADO", "motivo": motivo}],
                     "veredicto": f"COULD_NOT_RUN: {motivo}"}
-        mide = prueba
+        mide = _ab_child
+    if sleep is None:
+        sleep = time.sleep if mide is _ab_child else lambda _: None
+    order: list[str] = []
     brazos: dict[str, list[float]] = {"sin": [], "con": []}
     no_corrio: list[dict[str, Any]] = []
     for i in range(n):
         orden = (("sin", 0), ("con", CALENTAMIENTO_MATMULS))
         for brazo, cal in orden if i % 2 == 0 else orden[::-1]:
+            order.append(brazo)
+            sleep(AB_REST_SECONDS)
             v = mide(calentamiento=cal)
-            if v.get("tflops_valido") is True and isinstance(v.get("tflops"), (int, float)):
+            if v.get("estado") == "SANO" and v.get("tflops_valido") is True and type(v.get("tflops")) in (int, float) and _finite_number(v["tflops"]):
                 brazos[brazo].append(float(v["tflops"]))
             else:
-                no_corrio.append({"corrida": i + 1, "brazo": brazo, "estado": v.get("estado"), "motivo": v.get("tflops_motivo") or v.get("motivo")})
-    out: dict[str, Any] = {"n": n, "calentamiento_matmuls": CALENTAMIENTO_MATMULS, "could_not_run": len(no_corrio), "no_corrio": no_corrio}
+                no_corrio.append({"corrida": i + 1, "brazo": brazo, "estado": v.get("estado"), "motivo": v.get("tflops_motivo") or v.get("motivo") or ("Invalid TFLOPS value" if v.get("estado") == "SANO" else None)})
+                if v.get("motivo") == "Child did not exit after SIGKILL":
+                    break
+        if no_corrio and no_corrio[-1]["motivo"] == "Child did not exit after SIGKILL":
+            break
+    out: dict[str, Any] = {"n": n, "calentamiento_matmuls": CALENTAMIENTO_MATMULS, "could_not_run": len(no_corrio), "no_corrio": no_corrio, "reposo_segundos": AB_REST_SECONDS, "orden": order}
     for brazo, xs in brazos.items():
         out[brazo] = {"tflops": xs, "mediana": statistics.median(xs) if xs else None, "rango": round(max(xs) - min(xs), 2) if xs else None}
-    if n < AB_MINIMO:
-        return {**out, "veredicto": f"COULD_NOT_RUN: n={n} < {AB_MINIMO}; sin dispersion medible"}
     if no_corrio:
         return {**out, "veredicto": f"COULD_NOT_RUN: {len(no_corrio)} de {2 * n} corridas sin TFLOP/s validos (GPU ocupada o carga que no corrio)"}
     dif = round(out["con"]["mediana"] - out["sin"]["mediana"], 2)
@@ -609,7 +691,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--prueba", action="store_true", help="prueba activa de ~15 s con carga en la GPU")
     ap.add_argument("--arranque", action="store_true", help="prueba activa y registra el veredicto segun el interruptor reloj_arranque (lo corre bb-reloj-arranque.timer)")
     ap.add_argument("--completar-bug-report", metavar="CARPETA", help="uso interno: lo lanza la captura de incidente en una unidad transitoria")
-    ap.add_argument("--ab", type=int, metavar="N", help="A/B del calentamiento: N corridas de --prueba sin y N con calentamiento; carga la GPU ~2N x 15 s, solo con la GPU libre")
+    ap.add_argument("--ab", type=int, metavar="N", help="A/B del calentamiento: N corridas de --prueba sin y N con calentamiento; reposo de 30 s antes de cada corrida; carga la GPU ~2N x 15 s, solo con la GPU libre")
+    ap.add_argument("--calentamiento", type=int, default=0, help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
     if a.completar_bug_report:
         return completar_bug_report(Path(a.completar_bug_report))
@@ -617,7 +700,7 @@ def main(argv: list[str] | None = None) -> int:
         res = ab(a.ab)
         print(json.dumps(res, indent=1, ensure_ascii=False))
         return 2 if res["veredicto"].startswith("COULD_NOT_RUN") else 0
-    r = prueba() if (a.prueba or a.arranque) else decide(g.lee_cola(filas=60))
+    r = (prueba(calentamiento=a.calentamiento) if a.calentamiento else prueba()) if (a.prueba or a.arranque) else decide(g.lee_cola(filas=60))
     atascado = r.get("estado") == "ATASCADO"
     if atascado:
         r["firmware"] = firmware()

@@ -1,0 +1,24 @@
+# close_check on the real ab.txt, then its JSON step on synthetic files outside the repo
+$ python3 -m pytest -q tests/test_reloj_atascado.py -k calentamiento && sed -n '/^{/,/^}/p' tasks/evidence/FEATURE-RELOJ-PRUEBA-CALENTAMIENTO-ANTES-DE-MEDIR-01/ab.txt | jq -es 'length == 1 and (.[0] | (.veredicto == "SESGO_MEDIDO" or .veredicto == "DENTRO_DE_LA_DISPERSION") and .could_not_run == 0 and .no_corrio == [] and .n >= 3 and (.sin.tflops | length) == .n and (.con.tflops | length) == .n)'
+........                                                                 [100%]
+8 passed, 78 deselected in 0.19s
+false
+rc=1
+--- synthetic valid
+{
+ "n": 3, "could_not_run": 0, "no_corrio": [],
+ "sin": {"tflops": [70.0, 71.0, 72.0]}, "con": {"tflops": [70.5, 71.0, 71.5]},
+ "veredicto": "DENTRO_DE_LA_DISPERSION"
+}
+$ sed -n '/^{/,/^}/p' /tmp/claude-1000/valid.txt | jq -es 'length == 1 and (.[0] | (.veredicto == "SESGO_MEDIDO" or .veredicto == "DENTRO_DE_LA_DISPERSION") and .could_not_run == 0 and .no_corrio == [] and .n >= 3 and (.sin.tflops | length) == .n and (.con.tflops | length) == .n)'
+true
+rc=0
+--- synthetic cnr
+{
+ "n": 3, "could_not_run": 0, "no_corrio": [],
+ "sin": {"tflops": [70.0, 71.0, 72.0]}, "con": {"tflops": [70.5, 71.0, 71.5]},
+ "veredicto": "COULD_NOT_RUN: synthetic"
+}
+$ sed -n '/^{/,/^}/p' /tmp/claude-1000/cnr.txt | jq -es 'length == 1 and (.[0] | (.veredicto == "SESGO_MEDIDO" or .veredicto == "DENTRO_DE_LA_DISPERSION") and .could_not_run == 0 and .no_corrio == [] and .n >= 3 and (.sin.tflops | length) == .n and (.con.tflops | length) == .n)'
+false
+rc=1

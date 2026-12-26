@@ -958,10 +958,11 @@ def test_calentamiento_ab_control_negativo_gpu_ocupada_o_pocas_corridas_es_could
 
 def test_calentamiento_main_ab_sale_2_sin_veredicto_y_0_con_el(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     monkeypatch.setattr(r, "ocupantes", lambda: [])
-    monkeypatch.setattr(r, "prueba", lambda calentamiento=0: {"estado": "INDETERMINADO", "motivo": "CARGA_NO_PUDO_CORRER: RuntimeError: x"})
+    monkeypatch.setattr(r, "_ab_child", lambda calentamiento=0: {"estado": "INDETERMINADO", "motivo": "CARGA_NO_PUDO_CORRER: RuntimeError: x"})
+    monkeypatch.setattr(r.time, "sleep", lambda _: None)
     assert r.main(["--ab", "3"]) == 2
     assert json.loads(capsys.readouterr().out)["could_not_run"] == 6
-    monkeypatch.setattr(r, "prueba", lambda calentamiento=0: {"estado": "SANO", "tflops": 77.0 + calentamiento / 100, "tflops_valido": True})
+    monkeypatch.setattr(r, "_ab_child", lambda calentamiento=0: {"estado": "SANO", "tflops": 77.0 + calentamiento / 100, "tflops_valido": True})
     assert r.main(["--ab", "3"]) == 0
     assert json.loads(capsys.readouterr().out)["veredicto"] == "SESGO_MEDIDO"
 
@@ -969,10 +970,388 @@ def test_calentamiento_main_ab_sale_2_sin_veredicto_y_0_con_el(monkeypatch: pyte
 def test_calentamiento_warmup_ab_busy_gpu_fails_without_loading(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     calls: list[int] = []
     monkeypatch.setattr(r, "ocupantes", lambda: [{"pid": 123, "nombre": "gpu-client", "mib": 256}])
-    monkeypatch.setattr(r, "prueba", lambda calentamiento=0: calls.append(calentamiento) or {"estado": "SANO", "tflops": 77.0, "tflops_valido": True})
+    monkeypatch.setattr(r, "_ab_child", lambda calentamiento=0: calls.append(calentamiento) or {"estado": "SANO", "tflops": 77.0, "tflops_valido": True})
 
     assert r.main(["--ab", "5"]) == 2
     output = json.loads(capsys.readouterr().out)
     assert output["veredicto"].startswith("COULD_NOT_RUN: GPU occupied")
     assert output["could_not_run"] == 10 and "pid 123 (gpu-client, 256 MiB)" in output["no_corrio"][0]["motivo"]
     assert calls == []
+
+
+def test_calentamiento_ab_negative_n_never_reports_a_negative_count() -> None:
+    res = r.ab(-1, mide=_mide_falso([], [], []))
+    assert res["could_not_run"] == 0 and res["veredicto"].startswith("COULD_NOT_RUN: n=-1")
+
+
+def test_calentamiento_ab_unknown_gpu_state_is_could_not_run_without_loading(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    calls: list[int] = []
+    monkeypatch.setattr(r, "ocupantes", lambda: None)
+    monkeypatch.setattr(r, "_ab_child", lambda calentamiento=0: calls.append(calentamiento) or {"estado": "SANO", "tflops": 77.0, "tflops_valido": True})
+
+    assert r.main(["--ab", "3"]) == 2
+    output = json.loads(capsys.readouterr().out)
+    assert output["veredicto"] == f"COULD_NOT_RUN: {r.SIN_CONSULTA}" and output["could_not_run"] == 6
+    assert calls == []
+
+
+@pytest.mark.parametrize("n,position", [(n, position) for n in (3, 5) for position in range(2 * n)])
+@pytest.mark.parametrize("kind", ["missing", "throttle", "stuck"])
+def test_calentamiento_ab_rejects_unhealthy_measurement(n: int, position: int, kind: str) -> None:
+    rows = {"missing": [], "throttle": [_f(96, 1200, thr="0x8")] * 8,
+            "stuck": [_f(96, 600)] * 8}[kind]
+    bad = {**r.decide(rows, minimas=8, tflops=70), "tflops": 70, "tflops_valido": True}
+    calls = []
+    def measure(calentamiento: int) -> dict:
+        calls.append(calentamiento)
+        return bad if len(calls) == position + 1 else {"estado": "SANO", "tflops": 77, "tflops_valido": True}
+    result = r.ab(n, mide=measure)
+    assert result["veredicto"].startswith("COULD_NOT_RUN")
+    assert result["no_corrio"][0]["estado"] == bad["estado"]
+    assert result["no_corrio"][0]["motivo"] == bad.get("motivo")
+
+
+def test_calentamiento_ab_cold_start_and_rest() -> None:
+    state = {"cold": False}
+    def rest(seconds: float) -> None:
+        assert seconds == r.AB_REST_SECONDS
+        state["cold"] = True
+    def measure(calentamiento: int) -> dict:
+        value = 70 if state["cold"] and not calentamiento else 77
+        state["cold"] = False
+        return {"estado": "SANO", "tflops": value, "tflops_valido": True}
+    assert r.ab(3, mide=measure, sleep=lambda _: None)["veredicto"] == "DENTRO_DE_LA_DISPERSION"
+    result = r.ab(3, mide=measure, sleep=rest)
+    assert result["veredicto"] == "SESGO_MEDIDO"
+    assert result["reposo_segundos"] == r.AB_REST_SECONDS
+    assert result["orden"] == ["sin", "con", "con", "sin", "sin", "con"]
+
+
+@pytest.mark.parametrize("failure", ["exit", "timeout", "garbage", "interrupt"])
+def test_calentamiento_ab_child_failures_and_cleanup(monkeypatch: pytest.MonkeyPatch, failure: str) -> None:
+    instances = []
+    class Child:
+        returncode = None
+        pid = 12345
+        def __init__(self, command, **kwargs):
+            assert command[-4:] == ["reloj", "--prueba", "--calentamiento", "10"]
+            instances.append(self)
+        def communicate(self, timeout):
+            if failure == "timeout":
+                raise r.subprocess.TimeoutExpired("bb", timeout)
+            if failure == "interrupt":
+                raise KeyboardInterrupt
+            self.returncode = 1 if failure == "exit" else 0
+            return ('{"estado":"SANO"}' if failure == "exit" else "garbage"), ""
+        def poll(self):
+            return self.returncode
+        def kill(self):
+            self.returncode = -9
+        def wait(self, timeout=None):
+            return self.returncode
+    monkeypatch.setattr(r, "AB_CHILD_TIMEOUT_SECONDS", 0.01)
+    monkeypatch.setattr(r.subprocess, "Popen", Child)
+    monkeypatch.setattr(r.os, "killpg", lambda pid, sig: instances[-1].kill())
+    handlers = {sig: r.signal.getsignal(sig) for sig in (r.signal.SIGTERM, r.signal.SIGHUP)}
+    if failure == "interrupt":
+        with pytest.raises(KeyboardInterrupt):
+            r._ab_child(10)
+        assert instances[0].returncode == -9
+    else:
+        result = r.ab(3, mide=lambda calentamiento: r._ab_child(10))
+        assert result["could_not_run"] == 6
+        assert result["veredicto"].startswith("COULD_NOT_RUN")
+        assert all(child.returncode is not None for child in instances)
+    assert all(r.signal.getsignal(sig) == handler for sig, handler in handlers.items())
+
+
+@pytest.mark.parametrize("mode", ["timeout", "interrupt", "sigterm", "sighup"])
+def test_calentamiento_ab_process_group_cleanup(tmp_path: Path, mode: str) -> None:
+    import signal
+    import threading
+    import time
+
+    fake = tmp_path / "python3"
+    pidfile = tmp_path / "pid"
+    fake.write_text('#!/bin/sh\nprintf "%s" "$$" > "$PIDFILE.tmp"\nmv "$PIDFILE.tmp" "$PIDFILE"\nexec tail -f /dev/null >/dev/null 2>&1\n', encoding="utf-8")
+    fake.chmod(0o755)
+    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "PIDFILE": str(pidfile)}
+    code = ("from tools import reloj_atascado as r; "
+            f"r.AB_CHILD_TIMEOUT_SECONDS = {1 if mode == 'timeout' else 20}; "
+            "r._ab_child(0)")
+    driver = subprocess.Popen([sys.executable, "-c", code], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    pid = None
+    try:
+        deadline = time.monotonic() + 5
+        while not pidfile.exists() and time.monotonic() < deadline:
+            threading.Event().wait(0.01)
+        assert pidfile.exists()
+        pid = int(pidfile.read_text())
+        if mode != "timeout":
+            driver.send_signal({"interrupt": signal.SIGINT, "sigterm": signal.SIGTERM, "sighup": signal.SIGHUP}[mode])
+        driver.communicate(timeout=5)
+        deadline = time.monotonic() + 2
+        while Path(f"/proc/{pid}").exists() and time.monotonic() < deadline:
+            threading.Event().wait(0.01)
+        assert not Path(f"/proc/{pid}").exists()
+    finally:
+        if driver.poll() is None:
+            driver.kill()
+            driver.wait()
+        if pid is not None:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf"), True, False])
+def test_calentamiento_ab_rejects_nonfinite_and_boolean(value: float) -> None:
+    result = r.ab(3, mide=lambda calentamiento: {"estado": "SANO", "tflops_valido": True, "tflops": value})
+    assert result["veredicto"].startswith("COULD_NOT_RUN")
+    assert all(item["motivo"] for item in result["no_corrio"])
+
+
+@pytest.mark.parametrize("signals", [("SIGINT",), ("SIGTERM",), ("SIGHUP",), ("SIGTERM", "SIGINT")])
+def test_calentamiento_ab_signal_during_spawn(tmp_path: Path, signals: tuple[str, ...]) -> None:
+    fake = tmp_path / "fake.py"
+    ready = tmp_path / "ready"
+    fake.write_text("import os, subprocess, time\ngrandchild = subprocess.Popen(['sleep', '60'])\nopen(os.environ['READY'], 'w').write(str(os.getpid()) + ' ' + str(grandchild.pid))\ntime.sleep(60)\n")
+    code = '''
+import os, signal, subprocess, sys, time
+from tools import reloj_atascado as r
+original = subprocess.Popen
+before = {s: signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
+def spawn(*args, **kwargs):
+    child = original([sys.executable, os.environ['FAKE']], **kwargs)
+    while not os.path.exists(os.environ['READY']): time.sleep(.01)
+    for name in os.environ['SIGNALS'].split(','): os.kill(os.getpid(), getattr(signal, name))
+    return child
+r.subprocess.Popen = spawn
+try: r._ab_child(0)
+except (KeyboardInterrupt, SystemExit): pass
+assert all(signal.getsignal(s) == h for s, h in before.items())
+'''
+    env = {**os.environ, "FAKE": str(fake), "READY": str(ready), "SIGNALS": ",".join(signals)}
+    driver = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, timeout=5)
+    pid, grandchild = map(int, ready.read_text().split())
+    try:
+        assert driver.returncode == 0, driver.stderr.decode()
+        assert not Path(f"/proc/{pid}").exists()
+        stat = Path(f"/proc/{grandchild}/stat")
+        assert not stat.exists() or stat.read_text().split()[2] == "Z"
+    finally:
+        try:
+            os.killpg(pid, 9)
+        except ProcessLookupError:
+            pass
+
+
+def _calentamiento_find_task(root: Path) -> Path:
+    matches = list((root / "tasks").rglob("FEATURE-RELOJ-PRUEBA-CALENTAMIENTO-ANTES-DE-MEDIR-01.md"))
+    assert len(matches) == 1
+    return matches[0]
+
+
+def test_calentamiento_task_location(tmp_path: Path) -> None:
+    name = "FEATURE-RELOJ-PRUEBA-CALENTAMIENTO-ANTES-DE-MEDIR-01.md"
+    for folder in ("backlog", "done"):
+        directory = tmp_path / "tasks" / folder
+        directory.mkdir(parents=True)
+        path = directory / name
+        path.touch()
+        assert _calentamiento_find_task(tmp_path) == path
+        path.unlink()
+    with pytest.raises(AssertionError):
+        _calentamiento_find_task(tmp_path)
+    for folder in ("backlog", "done"):
+        (tmp_path / "tasks" / folder / name).touch()
+    with pytest.raises(AssertionError):
+        _calentamiento_find_task(tmp_path)
+
+
+def test_calentamiento_close_check_literal(tmp_path: Path) -> None:
+    import shlex
+    ficha = _calentamiento_find_task(Path(__file__).resolve().parents[1]).read_text()
+    check = json.loads(next(line.removeprefix("close_check: ") for line in ficha.splitlines() if line.startswith("close_check: ")))["cmd"]
+    condition = check.split(" && ", 1)[1]
+    original = "tasks/evidence/FEATURE-RELOJ-PRUEBA-CALENTAMIENTO-ANTES-DE-MEDIR-01/ab.txt"
+    path = tmp_path / "ab.txt"
+    assert original in condition
+    condition = condition.replace(original, shlex.quote(str(path)))
+    valid = {"veredicto": "SESGO_MEDIDO", "could_not_run": 0, "no_corrio": [], "n": 3,
+             "reposo_segundos": 30, "orden": ["sin", "con", "con", "sin", "sin", "con"],
+             "sin": {"tflops": [1, 2, 3]}, "con": {"tflops": [1, 2, 3]}}
+    def run() -> bool:
+        return subprocess.run(["bash", "-c", condition], capture_output=True).returncode == 0
+    def write(value: dict) -> None:
+        path.write_text(json.dumps(value, indent=2))
+    assert not run()
+    path.write_text("")
+    assert not run()
+    write(valid)
+    assert run()
+    write({**valid, "sin": {"tflops": [1, 2]}})
+    assert not run()
+    write({**valid, "con": {"tflops": [1, 2]}})
+    assert not run()
+    write({**valid, "sin": {"tflops": [1, 2, 3], "incompleto": True}})
+    assert not run()
+    write({**valid, "reposo_segundos": 0})
+    assert not run()
+    write({**valid, "orden": list(reversed(valid["orden"]))})
+    assert not run()
+    write({**valid, "could_not_run": 1})
+    assert not run()
+    path.write_text(json.dumps(valid, indent=2) + "\n" + json.dumps(valid, indent=2))
+    assert not run()
+
+
+def test_calentamiento_ab_ignores_inherited_sighup(monkeypatch: pytest.MonkeyPatch) -> None:
+    import signal
+    before = signal.getsignal(signal.SIGHUP)
+    class Child:
+        pid = 12345
+        returncode = 0
+        def __init__(self, *args, **kwargs):
+            assert signal.getsignal(signal.SIGHUP) == signal.SIG_IGN
+            os.kill(os.getpid(), signal.SIGHUP)
+        def communicate(self, timeout):
+            return '{"estado":"SANO"}', ""
+        def wait(self, timeout):
+            return 0
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    try:
+        monkeypatch.setattr(r.subprocess, "Popen", Child)
+        monkeypatch.setattr(r.os, "killpg", lambda *args: None)
+        assert r._ab_child(0)["estado"] == "SANO"
+        assert signal.getsignal(signal.SIGHUP) == signal.SIG_IGN
+    finally:
+        signal.signal(signal.SIGHUP, before)
+
+
+def test_calentamiento_ab_stops_if_killed_child_does_not_exit(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Child:
+        pid = 12345
+        returncode = 0
+        def __init__(self, *args, **kwargs): pass
+        def communicate(self, timeout): return "{}", ""
+        def wait(self, timeout=None):
+            if timeout is not None:
+                raise subprocess.TimeoutExpired("child", timeout)
+            return 0
+    monkeypatch.setattr(r.subprocess, "Popen", Child)
+    monkeypatch.setattr(r.os, "killpg", lambda *args: None)
+    calls = []
+    def measure(calentamiento):
+        calls.append(calentamiento)
+        return r._ab_child(calentamiento)
+    result = r.ab(3, mide=measure)
+    assert len(calls) == 1
+    assert result["no_corrio"][0]["motivo"] == "Child did not exit after SIGKILL"
+    assert result["veredicto"].startswith("COULD_NOT_RUN")
+
+
+@pytest.mark.parametrize("mode", ["nohup", "cleanup"])
+def test_calentamiento_ab_real_signal_cleanup(tmp_path: Path, mode: str) -> None:
+    import signal
+    import threading
+    import time
+
+    fake = tmp_path / "fake.py"
+    ready = tmp_path / "ready"
+    release = tmp_path / "release"
+    status = tmp_path / "status"
+    fake.write_text('''
+import os, subprocess, sys, threading
+child = subprocess.Popen([sys.executable, "-c", "import threading; threading.Event().wait(60)"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+with open(os.environ["READY"] + ".tmp", "w") as f: f.write(f"{os.getpid()} {child.pid}")
+os.replace(os.environ["READY"] + ".tmp", os.environ["READY"])
+while not os.path.exists(os.environ["RELEASE"]): threading.Event().wait(.01)
+print('{"estado":"SANO"}', flush=True)
+''')
+    code = '''
+import os, signal, subprocess, sys
+from tools import reloj_atascado as r
+signals = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+before = {s: signal.getsignal(s) for s in signals}
+original_spawn = subprocess.Popen
+original_killpg = os.killpg
+def spawn(*args, **kwargs):
+    return original_spawn([sys.executable, os.environ["FAKE"]], **kwargs)
+def killpg(pid, sig):
+    if os.environ["MODE"] == "cleanup": os.kill(os.getpid(), signal.SIGINT)
+    original_killpg(pid, sig)
+r.subprocess.Popen = spawn
+r.os.killpg = killpg
+try:
+    result = r._ab_child(0)
+    assert result == {"estado": "SANO"}
+    exit_code = 0
+except SystemExit as exc:
+    exit_code = exc.code
+assert all(signal.getsignal(s) == before[s] for s in signals)
+with open(os.environ["STATUS"], "w") as f: f.write(str(exit_code))
+sys.exit(exit_code)
+'''
+    env = {**os.environ, "FAKE": str(fake), "READY": str(ready), "RELEASE": str(release),
+           "STATUS": str(status), "MODE": mode}
+    command = [sys.executable, "-c", code]
+    if mode == "nohup":
+        command = ["bash", "-c", 'trap "" HUP; exec "$@"', "bash", *command]
+    driver = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    pid = grandchild = None
+    try:
+        deadline = time.monotonic() + 5
+        while not ready.exists() and time.monotonic() < deadline and driver.poll() is None:
+            threading.Event().wait(.01)
+        assert ready.exists()
+        pid, grandchild = map(int, ready.read_text().split())
+        driver.send_signal(signal.SIGHUP if mode == "nohup" else signal.SIGTERM)
+        if mode == "nohup":
+            release.touch()
+        _, stderr = driver.communicate(timeout=5)
+        expected = 0 if mode == "nohup" else 143
+        assert driver.returncode == expected, stderr.decode()
+        assert status.read_text() == str(expected)
+        for process in (pid, grandchild):
+            stat = Path(f"/proc/{process}/stat")
+            assert not stat.exists() or stat.read_text().split()[2] == "Z"
+    finally:
+        if driver.poll() is None:
+            driver.kill()
+            driver.wait()
+        if pid is not None:
+            try:
+                os.killpg(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
+@pytest.mark.parametrize('stream', ['stdout', 'stderr'])
+def test_calentamiento_ab_child_invalid_utf8(monkeypatch, stream):
+    original = subprocess.Popen
+    code = "import os; os.write(1, %r); os.write(2, %r)" % (b'\xff' if stream == 'stdout' else b'{"estado":"SANO"}', b'\xff' if stream == 'stderr' else b'')
+    monkeypatch.setattr(r.subprocess, 'Popen', lambda *a, **kw: original([sys.executable, '-c', code], **kw))
+    result = r._ab_child(0)
+    assert result['estado'] == ('INDETERMINADO' if stream == 'stdout' else 'SANO')
+
+
+def test_calentamiento_ab_main_sixth_invalid_utf8(monkeypatch, capsys):
+    original = subprocess.Popen
+    calls = []
+    def spawn(*args, **kwargs):
+        calls.append(1)
+        payload = b'\xff' if len(calls) == 6 else b'{"estado":"SANO","tflops_valido":true,"tflops":77}'
+        return original([sys.executable, '-c', 'import os; os.write(1, %r)' % payload], **kwargs)
+    monkeypatch.setattr(r.subprocess, 'Popen', spawn)
+    monkeypatch.setattr(r, 'ocupantes', lambda: [])
+    monkeypatch.setattr(r.time, 'sleep', lambda _: None)
+    assert r.main(['--ab', '3']) == 2
+    result = json.loads(capsys.readouterr().out)
+    assert result['could_not_run'] == 1
+    assert sum(len(result[arm]['tflops']) for arm in ('sin', 'con')) == 5
+
+
+def test_calentamiento_ab_rejects_huge_integer():
+    result = r.ab(3, mide=lambda calentamiento: {'estado': 'SANO', 'tflops_valido': True, 'tflops': 10**399})
+    assert result['could_not_run'] == 6
