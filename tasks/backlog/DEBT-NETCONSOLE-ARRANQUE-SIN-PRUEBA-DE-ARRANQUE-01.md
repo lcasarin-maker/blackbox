@@ -2,7 +2,7 @@
 id: DEBT-NETCONSOLE-ARRANQUE-SIN-PRUEBA-DE-ARRANQUE-01
 kind: task
 domain: SYSTEM
-title: "netconsole-arranque esta aplicada pero no probada en un arranque real: hasta el proximo reinicio la ATOM corre SIN netconsole"
+title: "netconsole-arranque entrego en un arranque real, pero la fuente del close_check ya roto: falta un cierre verificable"
 status: open
 efecto: real
 owns:
@@ -20,6 +20,8 @@ close_check: {"ejercita": "real", "cmd": "journalctl -k -b -o short-monotonic --
 ---
 
 ## Que falta
+
+Estado vigente: «Sigue abierta (2026-12-26)», al final. Lo que sigue describe la situación del 2026-11-16.
 
 Luis aplico `netconsole-arranque` el 2026-11-16 retirando antes el runtime. Efecto: hasta el proximo reinicio no hay netconsole
 (la Dell no recibe el kernel). Riesgos declarados en `adopted/opt-in/LEEME.md` sin verificar: `r8127` y netpoll desde el initramfs

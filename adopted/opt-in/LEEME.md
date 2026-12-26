@@ -59,7 +59,8 @@ y el destino no llega a crearse. La forma con prefijo vale en los dos casos.
 ## Riesgo declarado: la NIC
 
 La NIC de la ATOM es `enP7s7`, con el driver Realtek `r8127`, que es **fuera del árbol** (dkms). netconsole
-necesita netpoll y no está verificado que `r8127` lo soporte. Si no lo soporta, habilitar el destino falla con
+necesita netpoll. Con `7.0.0-1025-nvidia`, `r8127` entregó líneas del arranque al testigo el 2026-12-15; con otros
+kernels no está verificado. Si no lo soporta, habilitar el destino falla con
 `netpoll: ... doesn't support polling` y el script lo reporta. El caso peligroso es otro: un netpoll que existe
 pero está roto puede colgar un `printk`. Por eso el orden recomendado prueba primero `netconsole-runtime`, que no
 toca el arranque. Si `r8127` no sirve, la alternativa es la interfaz ConnectX-7 (driver `mlx5_core`): se cambian
@@ -123,11 +124,12 @@ fichero de la capa (`/etc/default/grub.d/9x-bb-*.cfg` o `/etc/grub.d/09_bb_etapa
 
 ## Qué no está verificado
 
-Nada de esto ha corrido en la ATOM. Las pruebas (`tests/test_opt_in_captura.py`) usan una raíz falsa con falsos
-de `grub-mkconfig`, `grub-script-check`, `update-initramfs`, `lsinitramfs`, `findmnt`, `lsblk`, `systemctl`,
-`modprobe` y `grub-editenv`. Demuestran la disciplina (modo seco, respaldo, sha256, negativas, deshacer), no el
-efecto en el kernel real: que `r8127` soporte netpoll, que el destino de arranque nazca antes del renombrado, que
-`save_env` escriba en el `/boot` real y que `crash_kexec_post_notifiers` deje un registro en el pstore EFI de
+El único recibo de arranque real que cita este documento es el de `netconsole-arranque` con `7.0.0-1025-nvidia`
+(`tasks/evidence/DEBT-NETCONSOLE-ARRANQUE-SIN-PRUEBA-DE-ARRANQUE-01/`). Las pruebas (`tests/test_opt_in_captura.py`)
+usan una raíz falsa con falsos de `grub-mkconfig`, `grub-script-check`, `update-initramfs`, `lsinitramfs`, `findmnt`,
+`lsblk`, `systemctl`, `modprobe` y `grub-editenv`. Demuestran la disciplina (modo seco, respaldo, sha256, negativas,
+deshacer), no el efecto en el kernel real: que netconsole funcione con otros kernels, que `save_env` escriba en el
+`/boot` real y que `crash_kexec_post_notifiers` deje un registro en el pstore EFI de
 esta placa.
 
 `update-initramfs` puede correr hooks de `/etc/initramfs/post-update.d/` que copien el initrd fuera del respaldo.
