@@ -1147,13 +1147,37 @@ assert all(signal.getsignal(s) == h for s, h in before.items())
             pass
 
 
+def _calentamiento_find_task(root: Path) -> Path:
+    matches = list((root / "tasks").rglob("FEATURE-RELOJ-PRUEBA-CALENTAMIENTO-ANTES-DE-MEDIR-01.md"))
+    assert len(matches) == 1
+    return matches[0]
+
+
+def test_calentamiento_task_location(tmp_path: Path) -> None:
+    name = "FEATURE-RELOJ-PRUEBA-CALENTAMIENTO-ANTES-DE-MEDIR-01.md"
+    for folder in ("backlog", "done"):
+        directory = tmp_path / "tasks" / folder
+        directory.mkdir(parents=True)
+        path = directory / name
+        path.touch()
+        assert _calentamiento_find_task(tmp_path) == path
+        path.unlink()
+    with pytest.raises(AssertionError):
+        _calentamiento_find_task(tmp_path)
+    for folder in ("backlog", "done"):
+        (tmp_path / "tasks" / folder / name).touch()
+    with pytest.raises(AssertionError):
+        _calentamiento_find_task(tmp_path)
+
+
 def test_calentamiento_close_check_literal(tmp_path: Path) -> None:
     import shlex
-    ficha = Path("tasks/backlog/FEATURE-RELOJ-PRUEBA-CALENTAMIENTO-ANTES-DE-MEDIR-01.md").read_text()
+    ficha = _calentamiento_find_task(Path(__file__).resolve().parents[1]).read_text()
     check = json.loads(next(line.removeprefix("close_check: ") for line in ficha.splitlines() if line.startswith("close_check: ")))["cmd"]
     condition = check.split(" && ", 1)[1]
     original = "tasks/evidence/FEATURE-RELOJ-PRUEBA-CALENTAMIENTO-ANTES-DE-MEDIR-01/ab.txt"
     path = tmp_path / "ab.txt"
+    assert original in condition
     condition = condition.replace(original, shlex.quote(str(path)))
     valid = {"veredicto": "SESGO_MEDIDO", "could_not_run": 0, "no_corrio": [], "n": 3,
              "sin": {"tflops": [1, 2, 3]}, "con": {"tflops": [1, 2, 3]}}
@@ -1202,9 +1226,13 @@ def test_calentamiento_ab_ignores_inherited_sighup(monkeypatch: pytest.MonkeyPat
 def test_calentamiento_ab_stops_if_killed_child_does_not_exit(monkeypatch: pytest.MonkeyPatch) -> None:
     class Child:
         pid = 12345
+        returncode = 0
         def __init__(self, *args, **kwargs): pass
         def communicate(self, timeout): return "{}", ""
-        def wait(self, timeout): raise subprocess.TimeoutExpired("child", timeout)
+        def wait(self, timeout=None):
+            if timeout is not None:
+                raise subprocess.TimeoutExpired("child", timeout)
+            return 0
     monkeypatch.setattr(r.subprocess, "Popen", Child)
     monkeypatch.setattr(r.os, "killpg", lambda *args: None)
     calls = []
@@ -1215,3 +1243,79 @@ def test_calentamiento_ab_stops_if_killed_child_does_not_exit(monkeypatch: pytes
     assert len(calls) == 1
     assert result["no_corrio"][0]["motivo"] == "Child did not exit after SIGKILL"
     assert result["veredicto"].startswith("COULD_NOT_RUN")
+
+
+@pytest.mark.parametrize("mode", ["nohup", "cleanup"])
+def test_calentamiento_ab_real_signal_cleanup(tmp_path: Path, mode: str) -> None:
+    import signal
+    import threading
+    import time
+
+    fake = tmp_path / "fake.py"
+    ready = tmp_path / "ready"
+    release = tmp_path / "release"
+    status = tmp_path / "status"
+    fake.write_text('''
+import os, subprocess, sys, threading
+child = subprocess.Popen([sys.executable, "-c", "import threading; threading.Event().wait(60)"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+with open(os.environ["READY"] + ".tmp", "w") as f: f.write(f"{os.getpid()} {child.pid}")
+os.replace(os.environ["READY"] + ".tmp", os.environ["READY"])
+while not os.path.exists(os.environ["RELEASE"]): threading.Event().wait(.01)
+print('{"estado":"SANO"}', flush=True)
+''')
+    code = '''
+import os, signal, subprocess, sys
+from tools import reloj_atascado as r
+signals = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+before = {s: signal.getsignal(s) for s in signals}
+original_spawn = subprocess.Popen
+original_killpg = os.killpg
+def spawn(*args, **kwargs):
+    return original_spawn([sys.executable, os.environ["FAKE"]], **kwargs)
+def killpg(pid, sig):
+    if os.environ["MODE"] == "cleanup": os.kill(os.getpid(), signal.SIGINT)
+    original_killpg(pid, sig)
+r.subprocess.Popen = spawn
+r.os.killpg = killpg
+try:
+    result = r._ab_child(0)
+    assert result == {"estado": "SANO"}
+    exit_code = 0
+except SystemExit as exc:
+    exit_code = exc.code
+assert all(signal.getsignal(s) == before[s] for s in signals)
+with open(os.environ["STATUS"], "w") as f: f.write(str(exit_code))
+sys.exit(exit_code)
+'''
+    env = {**os.environ, "FAKE": str(fake), "READY": str(ready), "RELEASE": str(release),
+           "STATUS": str(status), "MODE": mode}
+    command = [sys.executable, "-c", code]
+    if mode == "nohup":
+        command = ["bash", "-c", 'trap "" HUP; exec "$@"', "bash", *command]
+    driver = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    pid = grandchild = None
+    try:
+        deadline = time.monotonic() + 5
+        while not ready.exists() and time.monotonic() < deadline and driver.poll() is None:
+            threading.Event().wait(.01)
+        assert ready.exists()
+        pid, grandchild = map(int, ready.read_text().split())
+        driver.send_signal(signal.SIGHUP if mode == "nohup" else signal.SIGTERM)
+        if mode == "nohup":
+            release.touch()
+        _, stderr = driver.communicate(timeout=5)
+        expected = 0 if mode == "nohup" else 143
+        assert driver.returncode == expected, stderr.decode()
+        assert status.read_text() == str(expected)
+        for process in (pid, grandchild):
+            stat = Path(f"/proc/{process}/stat")
+            assert not stat.exists() or stat.read_text().split()[2] == "Z"
+    finally:
+        if driver.poll() is None:
+            driver.kill()
+            driver.wait()
+        if pid is not None:
+            try:
+                os.killpg(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass

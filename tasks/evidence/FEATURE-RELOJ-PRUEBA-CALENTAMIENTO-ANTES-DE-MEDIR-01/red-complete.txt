@@ -1,0 +1,20 @@
+python3 -m pytest -q -rA --tb=no --basetemp=.pytest-temp tests/test_reloj_atascado.py -k 'calentamiento_ab_rejects_nonfinite_and_boolean or calentamiento_ab_signal_during_spawn or calentamiento_close_check_literal or calentamiento_task_location or calentamiento_ab_ignores_inherited_sighup or calentamiento_ab_stops_if_killed_child_does_not_exit or calentamiento_ab_real_signal_cleanup'
+FFFFFFFFF..FFFF                                                          [100%]
+=========================== short test summary info ============================
+PASSED tests/test_reloj_atascado.py::test_calentamiento_task_location
+PASSED tests/test_reloj_atascado.py::test_calentamiento_close_check_literal
+FAILED tests/test_reloj_atascado.py::test_calentamiento_ab_rejects_nonfinite_and_boolean[nan]
+FAILED tests/test_reloj_atascado.py::test_calentamiento_ab_rejects_nonfinite_and_boolean[inf]
+FAILED tests/test_reloj_atascado.py::test_calentamiento_ab_rejects_nonfinite_and_boolean[-inf]
+FAILED tests/test_reloj_atascado.py::test_calentamiento_ab_rejects_nonfinite_and_boolean[True]
+FAILED tests/test_reloj_atascado.py::test_calentamiento_ab_rejects_nonfinite_and_boolean[False]
+FAILED tests/test_reloj_atascado.py::test_calentamiento_ab_signal_during_spawn[signals0]
+FAILED tests/test_reloj_atascado.py::test_calentamiento_ab_signal_during_spawn[signals1]
+FAILED tests/test_reloj_atascado.py::test_calentamiento_ab_signal_during_spawn[signals2]
+FAILED tests/test_reloj_atascado.py::test_calentamiento_ab_signal_during_spawn[signals3]
+FAILED tests/test_reloj_atascado.py::test_calentamiento_ab_ignores_inherited_sighup
+FAILED tests/test_reloj_atascado.py::test_calentamiento_ab_stops_if_killed_child_does_not_exit
+FAILED tests/test_reloj_atascado.py::test_calentamiento_ab_real_signal_cleanup[nohup]
+FAILED tests/test_reloj_atascado.py::test_calentamiento_ab_real_signal_cleanup[cleanup]
+13 failed, 2 passed, 143 deselected in 0.89s
+exit=1

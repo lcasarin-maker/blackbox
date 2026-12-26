@@ -104,3 +104,9 @@ Una corrida `ATASCADO` ejecuta la captura de incidente habitual de `bb reloj --p
 ## Corrección posterior a revisión (sigue ABIERTA)
 
 La limpieza del grupo atiende señales sin interrumpir el arranque ni la limpieza, conserva señales ignoradas y limita la espera tras SIGKILL. El A/B rechaza TFLOP/s no finitos y booleanos y se detiene si el hijo no termina tras SIGKILL. Las pruebas del A/B entran en el filtro del close_check. El A/B real sigue pendiente de Luis.
+
+## Cobertura adicional 2026-12-26 (sigue ABIERTA)
+
+La prueba del close_check busca una única ficha bajo `tasks/` desde la raíz del repositorio y verifica la ruta antes de sustituirla. Los procesos de prueba cubren SIGHUP heredado e ignorado y SIGINT durante la limpieza tras SIGTERM; comprueban salida, restauración y ausencia de procesos vivos.
+
+El rojo registrado contra `6b6707b7` contiene 13 casos fallidos: los cinco valores inválidos, las cuatro señales durante arranque, SIGHUP ignorado simulado, el plazo tras SIGKILL y los dos escenarios de señales con procesos reales. La búsqueda de ficha y el close_check pasan en esa base como caracterización: ejercitan la prueba y la ficha, no un comportamiento del módulo anterior. El A/B real sigue pendiente de Luis.
