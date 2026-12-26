@@ -958,10 +958,11 @@ def test_calentamiento_ab_control_negativo_gpu_ocupada_o_pocas_corridas_es_could
 
 def test_calentamiento_main_ab_sale_2_sin_veredicto_y_0_con_el(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     monkeypatch.setattr(r, "ocupantes", lambda: [])
-    monkeypatch.setattr(r, "prueba", lambda calentamiento=0: {"estado": "INDETERMINADO", "motivo": "CARGA_NO_PUDO_CORRER: RuntimeError: x"})
+    monkeypatch.setattr(r, "_ab_child", lambda calentamiento=0: {"estado": "INDETERMINADO", "motivo": "CARGA_NO_PUDO_CORRER: RuntimeError: x"})
+    monkeypatch.setattr(r.time, "sleep", lambda _: None)
     assert r.main(["--ab", "3"]) == 2
     assert json.loads(capsys.readouterr().out)["could_not_run"] == 6
-    monkeypatch.setattr(r, "prueba", lambda calentamiento=0: {"estado": "SANO", "tflops": 77.0 + calentamiento / 100, "tflops_valido": True})
+    monkeypatch.setattr(r, "_ab_child", lambda calentamiento=0: {"estado": "SANO", "tflops": 77.0 + calentamiento / 100, "tflops_valido": True})
     assert r.main(["--ab", "3"]) == 0
     assert json.loads(capsys.readouterr().out)["veredicto"] == "SESGO_MEDIDO"
 
@@ -992,3 +993,71 @@ def test_calentamiento_ab_unknown_gpu_state_is_could_not_run_without_loading(mon
     output = json.loads(capsys.readouterr().out)
     assert output["veredicto"] == f"COULD_NOT_RUN: {r.SIN_CONSULTA}" and output["could_not_run"] == 6
     assert calls == []
+
+
+@pytest.mark.parametrize("n", [3, 5])
+@pytest.mark.parametrize("position", range(10))
+@pytest.mark.parametrize("kind", ["missing", "throttle", "stuck"])
+def test_ab_rejects_unhealthy_measurement(n: int, position: int, kind: str) -> None:
+    if position >= 2 * n:
+        pytest.skip("position outside run")
+    rows = {"missing": [], "throttle": [_f(96, 1200, thr="0x8")] * 8,
+            "stuck": [_f(96, 600)] * 8}[kind]
+    bad = {**r.decide(rows, minimas=8, tflops=70), "tflops": 70, "tflops_valido": True}
+    calls = []
+    def measure(calentamiento: int) -> dict:
+        calls.append(calentamiento)
+        return bad if len(calls) == position + 1 else {"estado": "SANO", "tflops": 77, "tflops_valido": True}
+    result = r.ab(n, mide=measure)
+    assert result["veredicto"].startswith("COULD_NOT_RUN")
+    assert result["no_corrio"][0]["estado"] == bad["estado"]
+    assert result["no_corrio"][0]["motivo"] == bad.get("motivo")
+
+
+def test_ab_cold_start_and_rest() -> None:
+    state = {"cold": False}
+    def rest(seconds: float) -> None:
+        assert seconds == r.AB_REST_SECONDS
+        state["cold"] = True
+    def measure(calentamiento: int) -> dict:
+        value = 70 if state["cold"] and not calentamiento else 77
+        state["cold"] = False
+        return {"estado": "SANO", "tflops": value, "tflops_valido": True}
+    assert r.ab(3, mide=measure, sleep=lambda _: None)["veredicto"] == "DENTRO_DE_LA_DISPERSION"
+    result = r.ab(3, mide=measure, sleep=rest)
+    assert result["veredicto"] == "SESGO_MEDIDO"
+    assert result["reposo_segundos"] == r.AB_REST_SECONDS
+    assert result["orden"] == ["sin", "con", "con", "sin", "sin", "con"]
+
+
+@pytest.mark.parametrize("failure", ["exit", "timeout", "garbage", "interrupt"])
+def test_ab_child_failures_and_cleanup(monkeypatch: pytest.MonkeyPatch, failure: str) -> None:
+    instances = []
+    class Child:
+        returncode = None
+        def __init__(self, command, **kwargs):
+            assert command[-4:] == ["reloj", "--prueba", "--calentamiento", "10"]
+            instances.append(self)
+        def communicate(self, timeout):
+            if failure == "timeout":
+                raise r.subprocess.TimeoutExpired("bb", timeout)
+            if failure == "interrupt":
+                raise KeyboardInterrupt
+            self.returncode = 1 if failure == "exit" else 0
+            return ('{"estado":"SANO"}' if failure == "exit" else "garbage"), ""
+        def poll(self):
+            return self.returncode
+        def kill(self):
+            self.returncode = -9
+        def wait(self):
+            return self.returncode
+    monkeypatch.setattr(r.subprocess, "Popen", Child)
+    if failure == "interrupt":
+        with pytest.raises(KeyboardInterrupt):
+            r._ab_child(10)
+        assert instances[0].returncode == -9
+    else:
+        result = r.ab(3, mide=lambda calentamiento: r._ab_child(10))
+        assert result["could_not_run"] == 6
+        assert result["veredicto"].startswith("COULD_NOT_RUN")
+        assert all(child.returncode is not None for child in instances)

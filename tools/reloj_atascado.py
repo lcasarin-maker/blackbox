@@ -287,12 +287,36 @@ CALENTAMIENTO_MATMULS = 10  # el script del hilo 387029: 10 matmuls con sincroni
 AB_MINIMO = 3  # con menos corridas por brazo el rango no es una dispersion
 
 
-def ab(n: int, mide: Callable[..., dict[str, Any]] | None = None) -> dict[str, Any]:
-    """El A/B que pide FEATURE-RELOJ-PRUEBA-CALENTAMIENTO-ANTES-DE-MEDIR-01: `n` corridas de `prueba` sin calentamiento y `n`
-    con `CALENTAMIENTO_MATMULS`, alternando el orden dentro de cada par (la deriva termica cae en los dos brazos). Solo cuentan
-    los TFLOP/s con `tflops_valido: true` (GPU libre): toda corrida que no lo sea va a `no_corrio` y entonces el veredicto es
-    COULD_NOT_RUN, nunca una cifra. Con todo valido: SESGO_MEDIDO si la diferencia de medianas supera el mayor rango
-    (max - min) de los dos brazos, DENTRO_DE_LA_DISPERSION si no. Carga la GPU ~2n x 15 s."""
+AB_REST_SECONDS = 30
+AB_CHILD_TIMEOUT_SECONDS = 120
+
+
+def _ab_child(calentamiento: int) -> dict[str, Any]:
+    command = [str(Path(__file__).resolve().parents[1] / "bin" / "bb"), "reloj", "--prueba",
+               "--calentamiento", str(calentamiento)]
+    try:
+        child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            stdout, _ = child.communicate(timeout=AB_CHILD_TIMEOUT_SECONDS)
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.wait()
+        try:
+            result = json.loads(stdout)
+        except ValueError:
+            return {"estado": "INDETERMINADO", "motivo": "Child returned invalid JSON"}
+        if not isinstance(result, dict):
+            return {"estado": "INDETERMINADO", "motivo": "Child returned a non-object JSON value"}
+        if child.returncode != 0 and result.get("estado") == "SANO":
+            return {"estado": "INDETERMINADO", "motivo": f"Child failed: exit {child.returncode}"}
+        return result
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return {"estado": "INDETERMINADO", "motivo": f"Child failed: {type(exc).__name__}"}
+
+
+def ab(n: int, mide: Callable[..., dict[str, Any]] | None = None, sleep: Callable[[float], None] | None = None) -> dict[str, Any]:
+    """Compare healthy, valid measurements with a fixed rest before each run."""
     if n < AB_MINIMO:
         return {"n": n, "calentamiento_matmuls": CALENTAMIENTO_MATMULS, "could_not_run": 2 * max(n, 0), "no_corrio": [],
                 "veredicto": f"COULD_NOT_RUN: n={n} < {AB_MINIMO}; sin dispersion medible"}
@@ -303,18 +327,23 @@ def ab(n: int, mide: Callable[..., dict[str, Any]] | None = None) -> dict[str, A
             return {"n": n, "calentamiento_matmuls": CALENTAMIENTO_MATMULS, "could_not_run": 2 * n,
                     "no_corrio": [{"corrida": 0, "brazo": "preflight", "estado": "INDETERMINADO", "motivo": motivo}],
                     "veredicto": f"COULD_NOT_RUN: {motivo}"}
-        mide = prueba
+        mide = _ab_child
+    if sleep is None:
+        sleep = time.sleep if mide is _ab_child else lambda _: None
+    order: list[str] = []
     brazos: dict[str, list[float]] = {"sin": [], "con": []}
     no_corrio: list[dict[str, Any]] = []
     for i in range(n):
         orden = (("sin", 0), ("con", CALENTAMIENTO_MATMULS))
         for brazo, cal in orden if i % 2 == 0 else orden[::-1]:
+            order.append(brazo)
+            sleep(AB_REST_SECONDS)
             v = mide(calentamiento=cal)
-            if v.get("tflops_valido") is True and isinstance(v.get("tflops"), (int, float)):
+            if v.get("estado") == "SANO" and v.get("tflops_valido") is True and isinstance(v.get("tflops"), (int, float)):
                 brazos[brazo].append(float(v["tflops"]))
             else:
                 no_corrio.append({"corrida": i + 1, "brazo": brazo, "estado": v.get("estado"), "motivo": v.get("tflops_motivo") or v.get("motivo")})
-    out: dict[str, Any] = {"n": n, "calentamiento_matmuls": CALENTAMIENTO_MATMULS, "could_not_run": len(no_corrio), "no_corrio": no_corrio}
+    out: dict[str, Any] = {"n": n, "calentamiento_matmuls": CALENTAMIENTO_MATMULS, "could_not_run": len(no_corrio), "no_corrio": no_corrio, "reposo_segundos": AB_REST_SECONDS, "orden": order}
     for brazo, xs in brazos.items():
         out[brazo] = {"tflops": xs, "mediana": statistics.median(xs) if xs else None, "rango": round(max(xs) - min(xs), 2) if xs else None}
     if no_corrio:
@@ -608,6 +637,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--arranque", action="store_true", help="prueba activa y registra el veredicto segun el interruptor reloj_arranque (lo corre bb-reloj-arranque.timer)")
     ap.add_argument("--completar-bug-report", metavar="CARPETA", help="uso interno: lo lanza la captura de incidente en una unidad transitoria")
     ap.add_argument("--ab", type=int, metavar="N", help="A/B del calentamiento: N corridas de --prueba sin y N con calentamiento; carga la GPU ~2N x 15 s, solo con la GPU libre")
+    ap.add_argument("--calentamiento", type=int, default=0, help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
     if a.completar_bug_report:
         return completar_bug_report(Path(a.completar_bug_report))
@@ -615,7 +645,7 @@ def main(argv: list[str] | None = None) -> int:
         res = ab(a.ab)
         print(json.dumps(res, indent=1, ensure_ascii=False))
         return 2 if res["veredicto"].startswith("COULD_NOT_RUN") else 0
-    r = prueba() if (a.prueba or a.arranque) else decide(g.lee_cola(filas=60))
+    r = (prueba(calentamiento=a.calentamiento) if a.calentamiento else prueba()) if (a.prueba or a.arranque) else decide(g.lee_cola(filas=60))
     atascado = r.get("estado") == "ATASCADO"
     if atascado:
         r["firmware"] = firmware()

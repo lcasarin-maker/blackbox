@@ -48,7 +48,7 @@ Escrito el instrumento del A/B, sin cambiar la medicion por defecto:
   y fuera de `hechos`; la salida declara `calentamiento` (una medicion sin calentar se distingue de una calentada). Por
   defecto 0, la de siempre: el sesgo sigue siendo hipotesis.
 - `ab(n)` y `bb reloj --ab N`: N corridas sin y N con `CALENTAMIENTO_MATMULS` (10, como el script del hilo 387029),
-  alternando el orden en cada par; mediana y rango (max - min) literales por brazo. Solo cuentan los TFLOP/s con
+  alternando el orden en cada par; mediana y rango (max - min) literales por brazo. Solo cuentan las corridas `SANO` con TFLOP/s y
   `tflops_valido: true`; una corrida con la GPU ocupada o que no pudo cargar va a `no_corrio` y el veredicto es
   `COULD_NOT_RUN` (sale 2), nunca una cifra. Con todo valido: `SESGO_MEDIDO` si la diferencia de medianas supera el mayor
   rango, `DENTRO_DE_LA_DISPERSION` si no. N < 3 es `COULD_NOT_RUN`.
@@ -91,3 +91,10 @@ Resueltos los pendientes de la revisión ciega 2026-12-03:
   salida de `bb reloj --ab 5` (un solo bloque JSON; puede llevar líneas de texto alrededor).
 
 Límite: el `close_check` valida el contenido, no la procedencia; un JSON completo escrito a mano también pasaría.
+
+
+## Corrección del A/B 2026-12-26 (sigue ABIERTA)
+
+Cada corrida usa un proceso nuevo de `bb reloj --prueba`, con 30 segundos de reposo previos, incluida la primera. El JSON declara el reposo y el orden; sólo se aceptan corridas `SANO` con TFLOP/s válidos. Los fallos de proceso, plazo o JSON producen `COULD_NOT_RUN`.
+
+Para `bb reloj --ab 5`, el reposo suma 5 minutos y la carga nominal 2.5 minutos: al menos ~7.5 minutos más arranque y sobrecarga. El plazo máximo de cada proceso es 120 segundos, por lo que diez plazos agotados sumarían hasta ~25 minutos más sobrecarga. No se midió cuánto reposo basta para volver al estado frío; 30 segundos es una elección del instrumento, no una garantía. El A/B real sigue pendiente y no debe ejecutarse durante este encargo.
