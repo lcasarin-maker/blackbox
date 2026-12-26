@@ -101,9 +101,9 @@ fn write_own(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
     let temporary = path.with_file_name(format!(".tmp-{}-{stamp}", std::process::id()));
     let mut file = OpenOptions::new().write(true).create_new(true).open(&temporary)?;
-    file.write_all(bytes)?;
-    file.sync_all()?;
-    fs::rename(&temporary, path)
+    let result = file.write_all(bytes).and_then(|_| file.sync_all()).and_then(|_| fs::rename(&temporary, path));
+    if result.is_err() { let _ = fs::remove_file(&temporary); }
+    result
 }
 
 pub fn run(
@@ -150,7 +150,8 @@ pub fn run(
 
     let mut reviewed = number("reviewed_level").min(level);
     let review_due = level > reviewed;
-    let mut report = previous["report"].as_str().map(PathBuf::from);
+    let mut report = previous["report"].as_str().map(PathBuf::from)
+        .filter(|path| path.parent() == Some(cfg.state_dir.as_path()) && path.file_name().is_some());
     // A review that failed or was interrupted keeps its path, so the notice already sent stays true.
     if review_due && report.as_ref().is_none_or(|path| path.exists()) {
         report = Some(cfg.state_dir.join(format!("revision-{now}.txt")));
@@ -233,9 +234,9 @@ pub fn send_ntfy(channel_file: &Path, curl: &Path, message: &str) -> Result<(), 
         "url = \"{url}\"\nheader = \"Title: bb-disco\"\nheader = \"Priority: high\"\ndata-binary = \"{body}\"\n"
     );
     let mut child = Command::new(curl)
-        .args(["-q", "--silent", "--fail", "--max-time", "10", "--config", "-"])
+        .args(["-q", "--silent", "--fail", "--max-time", "10", "--output", "/dev/null", "--write-out", "%{http_code}", "--config", "-"])
         .stdin(Stdio::piped())
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| format!("curl: {}", e.kind()))?;
@@ -245,8 +246,10 @@ pub fn send_ntfy(channel_file: &Path, curl: &Path, message: &str) -> Result<(), 
         .ok_or("curl: no stdin")?
         .write_all(config.as_bytes())
         .map_err(|e| format!("curl: {}", e.kind()))?;
-    let status = child.wait().map_err(|e| format!("curl: {}", e.kind()))?;
-    if status.success() { Ok(()) } else { Err(format!("curl exited with {status}")) }
+    let output = child.wait_with_output().map_err(|e| format!("curl: {}", e.kind()))?;
+    if output.status.success() && output.stdout.len() == 3 && output.stdout[0] == b'2' && output.stdout[1..].iter().all(u8::is_ascii_digit) {
+        Ok(())
+    } else { Err("curl failed or returned a non-2xx response".into()) }
 }
 
 const USAGE: &str = "usage: bb-disco [--dry-run] [--root DIR] [--state-dir DIR]";
@@ -288,7 +291,7 @@ fn main() -> ExitCode {
     let channel = home.join(".config/blackbox/ntfy_url");
     let dry_run = cfg.dry_run;
     let mut send = |message: &str| {
-        if dry_run { Ok(()) } else { send_ntfy(&channel, Path::new("curl"), message) }
+        if dry_run { println!("notice (not sent): {message}"); Ok(()) } else { send_ntfy(&channel, Path::new("curl"), message) }
     };
     let now = match SystemTime::now().duration_since(UNIX_EPOCH) {
         Ok(duration) => duration.as_secs(),
@@ -297,8 +300,8 @@ fn main() -> ExitCode {
     match run(&cfg, measure(&cfg.root), now, &mut send) {
         Ok(outcome) => {
             println!("level={}", LEVEL_NAMES[outcome.level]);
-            if let Some(notice) = outcome.notice {
-                println!("{}: {notice}", if dry_run { "notice (not sent)" } else { "notice sent" });
+            if let Some(notice) = outcome.notice.filter(|_| !dry_run) {
+                println!("notice sent: {notice}");
             }
             if let Some(report) = outcome.report {
                 println!("report={}", report.display());

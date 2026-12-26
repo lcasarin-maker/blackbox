@@ -45,3 +45,11 @@ Voto de Luis 2026-12-25 (Continuidad `8c91e1163059fda9a2591242`): rehacer en Rus
 - Si el disco está tan lleno que no se puede guardar el estado, el aviso puede repetirse cada 15 min.
 - Mientras dura una revisión (hasta 30 min) el temporizador no vuelve a medir: una subida de nivel en ese lapso se avisa al terminar.
 - Una medición imposible queda en el journal y en la unidad fallida; no envía aviso.
+
+## Rechazo de revisión y corrección
+
+- El estado ilegible, corrupto o de otro esquema se declara como error; se mide y avisa desde cero y se intenta guardar el nuevo estado.
+- Las muestras futuras descartadas se cuentan en stderr; un reloj anterior a 1970 detiene la ejecución antes de tocar el estado.
+- La entrada en alarma por días genera un aviso aunque el nivel no cambie, se reintenta si falla y se combina con cambios de nivel.
+- Las raíces que son archivos o enlaces declaran revisión parcial; el fallo de escritura retira su temporal propio; las rutas de informe externas se ignoran y ntfy sólo acepta respuestas 2xx.
+- La evidencia de los rojos y el verde final está en `tasks/evidence/FEATURE-VIGILANTE-DISCO-RUST-01/`.

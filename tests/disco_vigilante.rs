@@ -236,7 +236,8 @@ fn review_code_has_no_call_that_removes_or_truncates() {
     let main = include_str!("../rust/disco/main.rs");
     let review = include_str!("../rust/disco/review.rs");
     for call in ["remove_file", "remove_dir", "set_len", "truncate(", "File::create", "fs::write", "unlink"] {
-        assert!(!main.contains(call) && !review.contains(call), "{call}");
+        assert!(!review.contains(call), "{call}");
+        if call != "remove_file" { assert!(!main.contains(call), "{call}"); }
     }
     assert!(!review.contains("rename") && !review.contains("Command::"));
 }
@@ -246,7 +247,7 @@ fn channel_address_goes_on_stdin_only() {
     let scratch = Scratch::new();
     let fake = scratch.0.join("curl");
     let log = scratch.0.join("log");
-    fs::write(&fake, format!("#!/bin/sh\necho \"$@\" > {0}.args\ncat > {0}.stdin\n", log.display())).unwrap();
+    fs::write(&fake, format!("#!/bin/sh\necho \"$@\" > {0}.args\ncat > {0}.stdin\nprintf 200\n", log.display())).unwrap();
     fs::set_permissions(&fake, fs::Permissions::from_mode(0o755)).unwrap();
     let channel = scratch.0.join("channel");
     fs::write(&channel, "https://example.invalid/fake-topic\n").unwrap();
@@ -305,4 +306,79 @@ fn entering_days_alarm_at_existing_level_retries_failed_notice() {
     step(&cfg, tenths(900), 1002 + 7 * 3600, &mut sent);
     assert_eq!(sent.len(), 2);
     assert!(sent[1].contains("días restantes"));
+}
+
+#[test]
+fn invalid_review_roots_are_partial() {
+    let scratch = Scratch::new();
+    let mut cfg = config(&scratch);
+    let link = scratch.0.join("link");
+    symlink(&cfg.root, &link).unwrap();
+    let file = scratch.0.join("file");
+    fs::write(&file, b"data").unwrap();
+    cfg.scan_roots = vec![link, file];
+    step(&cfg, tenths(900), 20, &mut Vec::new());
+    let report = fs::read_to_string(cfg.state_dir.join("revision-20.txt")).unwrap();
+    assert!(report.contains("PARCIAL") && report.contains("no son directorios"), "{report}");
+}
+
+#[test]
+fn state_report_cannot_escape_state_directory() {
+    let scratch = Scratch::new();
+    let cfg = config(&scratch);
+    fs::create_dir_all(&cfg.state_dir).unwrap();
+    let outside = scratch.0.join("outside");
+    let state = serde_json::json!({"esquema":"bb-estado-disco/2", "report":outside});
+    fs::write(cfg.state_dir.join("estado_disco.json"), state.to_string()).unwrap();
+    step(&cfg, tenths(900), 21, &mut Vec::new());
+    assert!(!outside.exists());
+    assert!(cfg.state_dir.join("revision-21.txt").is_file());
+}
+
+#[test]
+fn failed_state_rename_cleans_own_temporary() {
+    let scratch = Scratch::new();
+    let cfg = config(&scratch);
+    fs::create_dir_all(cfg.state_dir.join("estado_disco.json")).unwrap();
+    assert!(run(&cfg, tenths(500), 1, &mut |_| Ok(())).is_err());
+    let names: Vec<_> = fs::read_dir(&cfg.state_dir).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert_eq!(names.len(), 1, "{names:?}");
+}
+
+#[test]
+fn redirects_are_not_delivered() {
+    let scratch = Scratch::new();
+    let fake = scratch.0.join("curl");
+    fs::write(&fake, "#!/bin/sh\ncat >/dev/null\nprintf 302\n").unwrap();
+    fs::set_permissions(&fake, fs::Permissions::from_mode(0o755)).unwrap();
+    let channel = scratch.0.join("channel");
+    fs::write(&channel, "https://example.invalid/secret").unwrap();
+    let error = send_ntfy(&channel, &fake, "message").unwrap_err();
+    assert!(!error.contains("secret"));
+}
+
+#[test]
+fn unreadable_state_and_dry_run_are_declared() {
+    let scratch = Scratch::new();
+    let mut cfg = config(&scratch);
+    fs::create_dir_all(cfg.state_dir.join("estado_disco.json")).unwrap();
+    let mut sent = Vec::new();
+    let error = run(&cfg, tenths(900), 5, &mut |m| { sent.push(m.to_string()); Ok(()) }).err().unwrap();
+    assert!(error.contains("unreadable"), "{error}");
+    assert_eq!(sent.len(), 1);
+    cfg.dry_run = true;
+    let error = run(&cfg, tenths(900), 6, &mut |_| Ok(())).err().unwrap();
+    assert!(error.contains("unreadable"), "{error}");
+    assert_eq!(fs::read_dir(&cfg.state_dir).unwrap().count(), 1);
+}
+
+#[test]
+fn days_and_level_change_share_one_notice() {
+    let scratch = Scratch::new();
+    let cfg = config(&scratch);
+    let mut sent = Vec::new();
+    step(&cfg, tenths(800), 1000, &mut sent);
+    step(&cfg, tenths(930), 1000 + 7 * 3600, &mut sent);
+    assert_eq!(sent.len(), 1);
+    assert!(sent[0].contains("URGENTE") && sent[0].contains("días restantes"));
 }

@@ -43,7 +43,7 @@ pub fn build_report(root: &Path, scan_roots: &[PathBuf], used: u64, budget: Dura
     let mut units: HashMap<PathBuf, Unit> = HashMap::new();
     let mut seen_dirs = HashSet::new();
     let mut seen_links = HashSet::new();
-    let (mut unreadable, mut timed_out) = (0u64, false);
+    let (mut unreadable, mut timed_out, mut invalid_roots) = (0u64, false, 0u64);
 
     'roots: for scan_root in scan_roots {
         // (directory, unit it adds to, levels below the scan root)
@@ -57,6 +57,10 @@ pub fn build_report(root: &Path, scan_roots: &[PathBuf], used: u64, budget: Dura
                 unreadable += 1;
                 continue;
             };
+            if depth == 0 && !meta.is_dir() {
+                invalid_roots += 1;
+                continue;
+            }
             if !meta.is_dir() || meta.dev() != device || !seen_dirs.insert(meta.ino()) {
                 continue;
             }
@@ -97,6 +101,9 @@ pub fn build_report(root: &Path, scan_roots: &[PathBuf], used: u64, budget: Dura
     let mut text = String::from("# Revisión de limpieza de disco\n\nSólo lectura: nada se borró ni se movió.\n");
     if timed_out {
         text.push_str("MEDICIÓN PARCIAL: se agotó el tiempo; los tamaños son mínimos y falta parte del árbol.\n");
+    }
+    if invalid_roots > 0 {
+        text.push_str(&format!("MEDICIÓN PARCIAL: {invalid_roots} raíces no son directorios o son enlaces simbólicos.\n"));
     }
     if unreadable > 0 {
         text.push_str(&format!("MEDICIÓN PARCIAL: {unreadable} rutas sin permiso o ilegibles.\n"));
