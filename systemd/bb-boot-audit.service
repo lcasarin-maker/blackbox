@@ -1,0 +1,13 @@
+[Unit]
+Description=blackbox: auditoria forense consolidada post-arranque (nvidia, veredicto, reset GPU)
+After=default.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/projects/blackbox
+ExecStart=/usr/bin/python3 -m tools.modulo_nvidia_registro --escribe
+ExecStartPost=/usr/bin/python3 -m tools.reboot_verdict --pendientes --escribe
+ExecStartPost=/usr/bin/python3 -m tools.aviso_gpu_reset
+
+[Install]
+WantedBy=default.target
