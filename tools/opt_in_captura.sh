@@ -715,7 +715,7 @@ cmd_estado() {
 descripcion() {
     case "$1" in
         netconsole-runtime) echo "unidad tras network-online.target: carga netconsole y crea el destino bb por configfs" ;;
-        netconsole-arranque) echo "netconsole desde el initramfs y en la linea de comandos: captura el arranque entero" ;;
+        netconsole-arranque) echo "netconsole desde el initramfs y en la linea de comandos: entrega solo demostrada tras subir el enlace; lo anterior no esta demostrado" ;;
         pstore-tras-panico) echo "crash_kexec_post_notifiers: pstore guarda el panico aunque kdump este cargado" ;;
         grub-marca) echo "/etc/grub.d/09_bb_etapa: GRUB guarda recordfail y la entrada por defecto en bb_prev_*" ;;
         panic-temprano) echo "panic=30: un panico antes de sysctl reinicia a los 30 s en vez de quedarse parado" ;;

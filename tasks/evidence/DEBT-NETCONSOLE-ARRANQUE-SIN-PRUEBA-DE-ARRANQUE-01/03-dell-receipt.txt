@@ -1,0 +1,14 @@
+# Read-only query over SSH (documented private-annex access) of netconsole-atom.log on the Dell
+# Select-String ' \d+,\d+,\d+,[-c];' (extended netconsole format, not the journal-udp-forward syslog format), LineNumber >= 673799
+raw netconsole lines from line 673799 (this boot): 65
+673799: 2026-12-15T22:49:08 <ip> 3,1287,9372225,-;sof-audio-acpi-mt8901 NVDA8301:00: error -ENODEV: pwrap probe failed for \x5c_SB_.DSP1
+673802: 2026-12-15T22:49:08 <ip> 3,1288,9372905,-;sof-audio-acpi-mt8901 NVDA8302:00: error -ENODEV: pwrap probe failed for \x5c_SB_.DSP2
+673805: 2026-12-15T22:49:08 <ip> 3,1289,9386879,-;sof-audio-acpi-mt8901 NVDA8303:00: error -ENODEV: pwrap probe failed for \x5c_SB_.DSP3
+ssh rc=0
+# local correlation: same monotonic stamp (us) as the received lines
+$ journalctl --list-boots | tail -1
+  0 c24c2b4ee0974facb1ffc5498209a099 Tue 2026-12-15 22:49:07 CST Fri 2026-12-25 02:14:11 CST
+$ journalctl -k -b -o short-monotonic | grep -E 'NVDA830[123]:00.*pwrap probe failed'
+[    9.372225] <host> kernel: sof-audio-acpi-mt8901 NVDA8301:00: error -ENODEV: pwrap probe failed for \_SB_.DSP1
+[    9.372905] <host> kernel: sof-audio-acpi-mt8901 NVDA8302:00: error -ENODEV: pwrap probe failed for \_SB_.DSP2
+[    9.386879] <host> kernel: sof-audio-acpi-mt8901 NVDA8303:00: error -ENODEV: pwrap probe failed for \_SB_.DSP3

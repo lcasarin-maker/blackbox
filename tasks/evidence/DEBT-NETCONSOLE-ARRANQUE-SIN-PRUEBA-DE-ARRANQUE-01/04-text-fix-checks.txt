@@ -1,0 +1,6 @@
+# 2026-12-25, after correcting the coverage text (text only, no script logic change)
+$ bash -n tools/opt_in_captura.sh
+rc=0
+$ python3 -m pytest -p no:cacheprovider -q tests/test_opt_in_captura.py
+113 passed in 81.99s (0:01:21)
+rc=0

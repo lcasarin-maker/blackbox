@@ -4,12 +4,19 @@ kind: task
 domain: SYSTEM
 title: "netconsole-arranque esta aplicada pero no probada en un arranque real: hasta el proximo reinicio la ATOM corre SIN netconsole"
 status: open
+efecto: real
+owns:
+  - tasks/backlog/DEBT-NETCONSOLE-ARRANQUE-SIN-PRUEBA-DE-ARRANQUE-01.md
+  - tasks/done/DEBT-NETCONSOLE-ARRANQUE-SIN-PRUEBA-DE-ARRANQUE-01.md
+  - tasks/evidence/DEBT-NETCONSOLE-ARRANQUE-SIN-PRUEBA-DE-ARRANQUE-01/**
+  - adopted/opt-in/LEEME.md
+  - tools/opt_in_captura.sh
 etapa: "4"
 severity: P1
 origin: split
 split_from: DEBT-OBSERVADORES-CONSTRUIDOS-SIN-INSTALAR-01
 created: 2026-11-16
-close_check: {"cmd": "journalctl -k -b -o short-monotonic --no-pager | grep -iE 'netconsole: network logging started' | grep -qE '^\\[ *([0-9]|1[0-9])\\.[0-9]+\\]'", "expect": "exit_zero", "porque": "Pasa solo cuando el arranque en curso inicio netconsole en los primeros 19 s (desde el initramfs). Control negativo medido 2026-11-16: con el runtime, el mensaje salia a 27.9 s y este mismo comando da rc=1."}
+close_check: {"ejercita": "real", "cmd": "journalctl -k -b -o short-monotonic --no-pager | grep -iE 'netconsole: network logging started' | grep -qE '^\\[ *([0-9]|1[0-9])\\.[0-9]+\\]'", "expect": "exit_zero", "porque": "Pasa solo cuando el arranque en curso inicio netconsole en los primeros 19 s (desde el initramfs). Control negativo medido 2026-11-16: con el runtime, el mensaje salia a 27.9 s y este mismo comando da rc=1."}
 ---
 
 ## Que falta
@@ -30,3 +37,32 @@ y reaplicar `netconsole-runtime`. Salida de emergencia: `adopted/opt-in/LEEME.md
 - **Decidido:** dejar los comandos listos para ejecutarlos al cerrar la sesión de Orca.
 - **Motivo:** evitar matar la sesión actual de `orca-ide` mientras se trabaja; se ejecuta en el próximo cierre/reinicio.
 - **Descartado:** posponer sin fecha conservando el uptime actual sin probar `netconsole`, `watchdog` ni `bb reloj --ab 3`.
+
+## Resultado 2026-12-25 (arranque en curso, iniciado 2026-12-15 22:49)
+
+El arranque comprobado corre `7.0.0-1025-nvidia`, no el 6.17.0-1032 que cita «Prueba».
+Recibos en `tasks/evidence/DEBT-NETCONSOLE-ARRANQUE-SIN-PRUEBA-DE-ARRANQUE-01/`.
+
+1. close_check literal: `rc=0`; la línea es `[    7.892541] ... netconsole: network logging started`.
+2. `journalctl -k -b | grep -i netconsole`: cero líneas con `doesn't exist`.
+3. La Dell recibió líneas en formato netconsole de este arranque en `netconsole-atom.log` (líneas 673799, 673802 y 673805),
+   con la misma marca monotónica que el journal local (9.372225 s, 9.372905 s, 9.386879 s).
+
+Observaciones:
+
+- El MAC local `ff:ff:...` del registro no impide la entrega, porque la Dell recibió las líneas; el destino configurado es
+  unicast. No se registra como defecto. Inferencia sin comprobar en el fuente: al ligar por nombre de interfaz, ese campo no se usa.
+- Cobertura menor que «el arranque entero»: netconsole arranca a 7.89 s tras `timeout waiting for carrier` y el enlace sube a
+  8.25 s; la primera línea cruda localizada en la Dell es de 9.37 s. No se ha demostrado entrega de nada anterior al enlace.
+  El texto de `adopted/opt-in/LEEME.md` y de `tools/opt_in_captura.sh` que prometía el arranque entero quedó corregido.
+- La Dell recibe además en el mismo puerto las líneas con formato syslog; `journal-udp-forward.service` está activo y se
+  describe como reenvío del journal a la Dell. No cuentan para el criterio 3.
+
+## Sigue abierta (2026-12-26)
+
+El close_check dio `rc=0` el 2026-12-25 (recibo 01) y da `rc=1` el 2026-12-26 en el mismo arranque: el journal ya no conserva
+las líneas anteriores al 2026-12-16 15:00:41 y la de netconsole es del 2026-12-15 22:49. El arranque sí quedó probado; lo que
+caduca es la fuente del comando. No se cambia el close_check sin decisión de Luis.
+
+Para cerrar: que Luis acepte como fuente un recibo del arranque guardado en `tasks/evidence/`, en lugar del journal vivo.
+Repetir el comando tras otro reinicio lo pasaría sólo hasta que el journal vuelva a rotar.

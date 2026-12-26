@@ -1,0 +1,5 @@
+# date: 2026-12-25T02:13:51-06:00  kernel: 7.0.0-1025-nvidia  (ficha cites 6.17.0-1032)
+$ journalctl -k -b -o short-monotonic --no-pager | grep -iE 'netconsole: network logging started' | grep -qE '^\[ *([0-9]|1[0-9])\.[0-9]+\]'
+rc=0
+$ journalctl -k -b -o short-monotonic --no-pager | grep -iE 'netconsole: network logging started'
+[    7.892541] <host> kernel: netconsole: network logging started

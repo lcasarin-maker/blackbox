@@ -1,0 +1,19 @@
+$ journalctl -k -b | grep -i netconsole
+dic 15 22:49:07 <host> kernel: Kernel command line: BOOT_IMAGE=/boot/vmlinuz-7.0.0-1025-nvidia root=UUID=<uuid> ro init_on_alloc=0 iommu.passthrough=0 console=tty0 plymouth.ignore-serial-consoles plymouth.use-simpledrm earlycon=uart,mmio32,0x16A00000 console=tty0 console=ttyS0,921600 netconsole.netconsole=+6665@<ip>/enP7s7,6666@<ip>/<mac> crash_kexec_post_notifiers panic=30 crashkernel=1G-:512M quiet splash initcall_blacklist=tegra234_cbb_init,power_wrap_init kho=off pci=pcie_bus_safe vt.handoff=7
+dic 15 22:49:07 <host> kernel: netconsole: netconsole: local port 6665
+dic 15 22:49:07 <host> kernel: netconsole: netconsole: local IPv4 address <ip>
+dic 15 22:49:07 <host> kernel: netconsole: netconsole: interface name 'enP7s7'
+dic 15 22:49:07 <host> kernel: netconsole: netconsole: local ethernet address '<mac>'
+dic 15 22:49:07 <host> kernel: netconsole: netconsole: remote port 6666
+dic 15 22:49:07 <host> kernel: netconsole: netconsole: remote IPv4 address <ip>
+dic 15 22:49:07 <host> kernel: netconsole: netconsole: remote ethernet address <mac>
+dic 15 22:49:07 <host> kernel: netpoll: netconsole: device enP7s7 not up yet, forcing it
+dic 15 22:49:07 <host> kernel: netpoll: netconsole: timeout waiting for carrier
+dic 15 22:49:07 <host> kernel: netconsole: network logging started
+$ journalctl -k -b | grep -i netconsole | grep -c "doesn't exist"
+0
+$ journalctl -k -b -o short-monotonic | grep -E 'link up|logging started|timeout waiting'
+[    7.885588] <host> kernel: netpoll: netconsole: timeout waiting for carrier
+[    7.892541] <host> kernel: netconsole: network logging started
+[    8.248267] <host> kernel: r8127: enP7s7: link up
+[224617.187331] <host> kernel: r8127: enP7s7: link up
