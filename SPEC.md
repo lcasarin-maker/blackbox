@@ -172,6 +172,7 @@ efectos de esta spec, y `tools/inventario.py --check` lo bloquea en el commit.
 | --- | --- | --- |
 | `tools/capture-gdm-boot.sh` | Archives Xorg logs and the kernel, GDM and Xorg journals by boot ID and records the monitor state and observed result. | Capture simulation in `tasks/evidence/DEBT-PANTALLA-NEGRA-ARRANQUE-01/verification.md`. |
 | `tools/install-gdm-nvidia-drm.sh` | Installs or removes the GDM NVIDIA DRM wait. Use `--dry-run` to preview either operation. | `tests/test_config_entregable.py` and the deployment commands in `tasks/backlog/DEBT-PANTALLA-NEGRA-ARRANQUE-01.md`. |
+| `tools/install-nm-wired.sh` | Installs or removes the NetworkManager wired configuration; changes take effect at the next boot. Use `--dry-run` to preview either operation. | `tests/test_config_entregable.py`. |
 | `rust/captura/main.rs` | Binario experimental sin servicio: solo acepta un fixture con marcador, muestrea PSI/memoria/temperatura/carga y escribe un anillo nuevo bajo `HOME/scratch/blackbox`; no sustituye `tools/ultimo_aliento.py`, no altera consumidores ni se presenta como resistente a corte. | `tests/captura_observacion.rs`; comparación releída en `tasks/evidence/BB-RUST-CAPTURA-OBSERVACION-01/ejecucion/` |
 | `rust/usable/main.rs` | Prototipo offline de decisión por PSI y transición confinada; entradas sintéticas, sin lectura operativa ni actuador. | `tests/usable_paridad.rs`; contraste de `bin/bb-usable` en `tasks/evidence/BB-RUST-USABLE-PARIDAD-01/ejecucion/` |
 | `bb sample` | una muestra de lo que ninguna otra fuente cubre: renderizadores por app Electron, zombis, PSI, `Committed_AS`, crecimiento de `VmSize` por proceso | `tests/test_bb_bash.py` |
@@ -349,6 +350,7 @@ disco.
 | `/srv/ai/gpu_governance/admission_check.sh` | veta arrancar un motor que no cabe en memoria. Presion de memoria. |
 | `/srv/ai/gpu_governance/gpu_lock.sh` | exclusion mutua sobre la GPU. |
 | `/srv/ai/gpu_governance/monitor_memory.sh` | el cuerpo del monitor de memoria. |
+| `/etc/NetworkManager/conf.d/90-enP7s7-no-assume.conf` | Owned by blackbox; installed by `tools/install-nm-wired.sh`. |
 | `/etc/default/kdump-tools` | captura del volcado tras un panic. Cuelgue. |
 | `/etc/modprobe.d/99-blackbox-uvm.conf` | `uvm_global_oversubscription=0`, mitigación parcial para NVIDIA #1358: puede convertir algunos fallos de asignación UVM en OOM recuperable, pero no evita todos los cuelgues. |
 | `/etc/security/limits.d/99-nv-spark-limits.conf` | limites de proceso (memlock, core). |

@@ -1,0 +1,11 @@
+cmp rc=0
+  [dry-run] install -D -m 0644 adopted/system-config/etc_NetworkManager_conf.d_90-enP7s7-no-assume.conf /etc/NetworkManager/conf.d/90-enP7s7-no-assume.conf
+NetworkManager wired configuration installed. The change takes effect at the next boot.
+install dry-run rc=0
+  [dry-run] rm -f -- /etc/NetworkManager/conf.d/90-enP7s7-no-assume.conf
+NetworkManager wired configuration removed. The change takes effect at the next boot.
+revert dry-run rc=0
+Unknown option: --unknown
+unknown rc=2
+/etc/NetworkManager/conf.d/90-enP7s7-no-assume.conf
+mapping rc=0

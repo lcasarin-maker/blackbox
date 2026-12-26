@@ -39,6 +39,11 @@ if [ -f "$gdm_installer" ]; then
   installers+=("$gdm_installer")
 fi
 
+nm_installer="$RAIZ/tools/install-nm-wired.sh"
+if [ -f "$nm_installer" ]; then
+  installers+=("$nm_installer")
+fi
+
 huecos=0
 total=0
 for f in "$ADOPTADOS"/*; do
