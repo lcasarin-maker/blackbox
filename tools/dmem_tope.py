@@ -37,19 +37,31 @@ RUTA_MOTOR = re.compile(r"/[a-z0-9.-]+\.slice/[a-zA-Z0-9_.:-]+\.scope")
 Ejecutor = Callable[[list[str]], tuple[int, str]]
 
 
+def _decimal(value: str) -> int | None:
+    if not re.fullmatch(r"[0-9]+", value):
+        return None
+    try:
+        return int(value)
+    except ValueError:
+        return None
+
+
 def lee_region(texto: str) -> tuple[str, int] | None:
     """`dmem.capacity` debe traer UNA region con su capacidad; cualquier otra forma no se interpreta."""
     filas = [f.split() for f in texto.splitlines() if f.strip()]
-    if len(filas) != 1 or len(filas[0]) != 2 or not filas[0][1].isdigit():
+    if len(filas) != 1 or len(filas[0]) != 2:
         return None
-    return filas[0][0], int(filas[0][1])
+    value = _decimal(filas[0][1])
+    return (filas[0][0], value) if value is not None else None
 
 
 def lee_consumo(texto: str, region: str) -> int | None:
     for fila in texto.splitlines():
         campos = fila.split()
-        if len(campos) == 2 and campos[0] == region and campos[1].isdigit():
-            return int(campos[1])
+        if len(campos) == 2 and campos[0] == region:
+            value = _decimal(campos[1])
+            if value is not None:
+                return value
     return None
 
 

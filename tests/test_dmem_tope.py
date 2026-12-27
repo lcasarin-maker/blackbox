@@ -32,6 +32,29 @@ def test_lee_consumo_busca_la_region_exacta():
     assert dt.lee_consumo("", REGION) is None
 
 
+@pytest.mark.parametrize("value", ["²", "١", "9" * 5000], ids=["superscript", "arabic", "too-long"])
+@pytest.mark.parametrize("reader", ["region", "consumption"])
+def test_invalid_decimal_is_not_measured(value, reader):
+    text = f"{REGION} {value}\n"
+    result = dt.lee_region(text) if reader == "region" else dt.lee_consumo(text, REGION)
+    assert result is None
+
+
+@pytest.mark.parametrize("value, expected", [("0", 0), ("0007", 7), ("53794045952", 53794045952)])
+def test_valid_decimal_preserves_reading_contract(value, expected):
+    text = f"{REGION} {value}\n"
+    assert dt.lee_region(text) == (REGION, expected)
+    assert dt.lee_consumo(f"other 2\n{text}", REGION) == expected
+    assert dt.lee_consumo(f"{REGION} max\n{text}", REGION) == expected
+
+
+@pytest.mark.parametrize("invalid", ["9" * 5000, "²", "١", "max"], ids=["too-long", "superscript", "arabic", "max"])
+def test_consumption_skips_invalid_rows_and_returns_first_valid(invalid):
+    invalid_row = f"{REGION} {invalid}\n"
+    assert dt.lee_consumo(invalid_row, REGION) is None
+    assert dt.lee_consumo(f"{invalid_row}other 9\n{REGION} 0\n{REGION} 7\n", REGION) == 0
+
+
 def test_evalua_cabe_y_cada_causa_de_rechazo():
     ok = {"motor": 30 * dt.GIB, "user": 5 * dt.GIB}
     assert dt.evalua(CAPACIDAD, ok) == (True, [])
@@ -123,6 +146,17 @@ def test_mide_lee_los_dos_consumos_y_se_calla_sin_region(tmp_path):
     (proc2 / "4242" / "comm").write_text("otro\n", encoding="utf-8")  # sin proceso del motor
     sin_motor = dt.mide(raiz2, proc2)
     assert sin_motor["consumo"] == {"motor": None, "user": 5 * dt.GIB} and sin_motor["memory_max"]["motor"] is None
+
+
+@pytest.mark.parametrize("value, expected", [("²", None), ("١", None), ("9" * 5000, None), ("0007", 7)])
+@pytest.mark.parametrize("field", ["capacity", "consumption"])
+def test_measurement_reads_decimal_from_fixture(tmp_path, value, expected, field):
+    root, proc = arbol(tmp_path)
+    path = root / "dmem.capacity" if field == "capacity" else root / "user.slice" / "dmem.current"
+    path.write_text(f"{REGION} {value}\n", encoding="utf-8")
+    measurement = dt.mide(root, proc)
+    result = measurement["capacidad"] if field == "capacity" else measurement["consumo"]["user"]
+    assert result == expected
 
 
 # ---- interruptor ----
