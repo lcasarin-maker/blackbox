@@ -10,7 +10,7 @@ E     no cambia la maquina, y `bb drift` reporta una divergencia sin remedio.
 E     Arreglo: anadirlo al instalador correspondiente, o declararlo en <worktree>/.pytest-nm/test_audit_finds_adopted_sourc0/adopted/solo-registro.txt con su motivo.
 E
 E   assert 1 == 0
-E    +  where 1 = CompletedProcess(args=['bash', '<worktree>/.pytest-nm/test_audit_finds_adopted_s...es/blackbox/staghorn/.pytest-nm/test_audit_finds_adopted_sourc0/adopted/solo-registro.txt con su motivo.\n', stderr='').returncode
+E    +  where 1 = CompletedProcess(args=['bash', '<worktree>/.pytest-nm/test_audit_finds_adopted_s...<worktree>/.pytest-nm/test_audit_finds_adopted_sourc0/adopted/solo-registro.txt con su motivo.\n', stderr='').returncode
 =========================== short test summary info ============================
 FAILED tests/test_config_entregable.py::test_audit_finds_adopted_source_in_dedicated_nm_installer
 1 failed in 0.16s
