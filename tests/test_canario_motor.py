@@ -164,3 +164,24 @@ def test_consulta_envia_post_json() -> None:
         return Resp({"a": 1})
 
     assert c.consulta("http://x", {"k": 1}, abre, 7) == {"a": 1} and visto == [("POST", 7)]
+
+
+@pytest.mark.parametrize("response", [_chat('{\"ok\": 1}'), _chat('{\"ok\": true}', fin="length")])
+def test_json_contract_rejects_wrong_type_or_finish(response: dict[str, Any]) -> None:
+    assert c.evalua(MODELOS, response, OK_TOOL)["pruebas"]["json"]["estado"] == c.FALLA
+
+
+@pytest.mark.parametrize("calls", [
+    [{"function": {"name": "other", "arguments": '{"a": 2, "b": 3}'}}],
+    [{"function": {"name": "suma", "arguments": '{"a": 2, "b": 4}'}}],
+    [{"function": {"name": "suma", "arguments": '{"a": true, "b": 3}'}}],
+    [{"function": {"name": "suma", "arguments": '{"a": 2, "b": 3, "c": 0}'}}],
+    [{"function": {"name": "suma", "arguments": '{"a": 2, "b": 3}'}}] * 2,
+])
+def test_tool_contract_rejects_wrong_call(calls: list[Any]) -> None:
+    assert c.evalua(MODELOS, OK_JSON, _chat(calls=calls, fin="tool_calls"))["pruebas"]["tool"]["estado"] == c.FALLA
+
+
+def test_tool_contract_accepts_numeric_floats() -> None:
+    response = _chat(calls=[{"function": {"name": "suma", "arguments": '{"a": 2.0, "b": 3.0}'}}], fin="tool_calls")
+    assert c.evalua(MODELOS, OK_JSON, response)["pruebas"]["tool"]["estado"] == c.OK

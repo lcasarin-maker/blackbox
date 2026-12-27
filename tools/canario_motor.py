@@ -72,9 +72,13 @@ def _prueba_json(resp: dict[str, Any] | None) -> dict[str, Any]:
         return {"estado": NC, "motivo": "sin respuesta"}
     txt = _choice(resp).get("message", {}).get("content")
     try:
-        ok = json.loads(txt) == {"ok": True}
+        value = json.loads(txt)
+        ok = isinstance(value, dict) and list(value) == ["ok"] and value["ok"] is True
     except (TypeError, ValueError):
         return {"estado": FALLA, "motivo": f"no parsea como JSON: {str(txt)[:80]!r}", "tokens": _tokens(resp)}
+    fin = _choice(resp).get("finish_reason")
+    if fin != "stop":
+        return {"estado": FALLA, "motivo": f"finish_reason={fin!r}, se esperaba 'stop'", "tokens": _tokens(resp)}
     return {"estado": OK if ok else FALLA, "tokens": _tokens(resp), **({} if ok else {"motivo": f"JSON distinto de {{'ok': true}}: {str(txt)[:80]!r}"})}
 
 
@@ -95,6 +99,10 @@ def _prueba_tool(resp: dict[str, Any] | None) -> dict[str, Any]:
         return {**base, "estado": FALLA, "motivo": f"finish_reason={fin!r}, se esperaba 'tool_calls'"}
     if not isinstance(args, dict):
         return {**base, "estado": FALLA, "motivo": "argumentos no son un objeto"}
+    function = calls[0].get("function", {})
+    if (len(calls) != 1 or function.get("name") != "suma" or set(args) != {"a", "b"}
+            or any(type(args[key]) not in (int, float) or args[key] != value for key, value in (("a", 2), ("b", 3)))):
+        return {**base, "estado": FALLA, "motivo": "nombre o argumentos de tool_call distintos de suma(2, 3)"}
     return {**base, "estado": OK}
 
 
