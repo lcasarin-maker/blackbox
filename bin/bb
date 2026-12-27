@@ -1528,7 +1528,7 @@ for d in fallos[:5]:
   # (HARVEST-351340/362964/366125, FEATURE-RED-CPU-SCAN): no faltaba un
   # mecanismo de captura nuevo, faltaba el analisis sobre el que ya existia.
   echo "-- red y CPU por nucleo (muestras de blackbox) --"
-  if [ "$(cat "$scan_samples" 2>/dev/null | wc -l)" -lt 2 ]; then
+  if [ "$nsamp" -lt 2 ]; then
     cannot_run "red/CPU por nucleo" "hacen falta 2 muestras y hay menos"
     echo "  tasas de red/CPU:            COULD_NOT_RUN"
   else
@@ -2162,7 +2162,7 @@ for e in largas[-5:]:
   # es comparar muestras consecutivas: un pid que estaba y ya no esta, sin OOM
   # ni evento termico en medio, es un candidato.
   echo "-- procesos python desaparecidos (DEBT-SIGTERM-SIN-CAUSA-RAIZ) --"
-  if [ "$(cat "$scan_samples" 2>/dev/null | wc -l)" -lt 2 ]; then
+  if [ "$nsamp" -lt 2 ]; then
     cannot_run "desapariciones python" "hacen falta 2 muestras y hay menos"
     echo "  desapariciones:              COULD_NOT_RUN"
   else
