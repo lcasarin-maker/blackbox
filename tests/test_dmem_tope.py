@@ -48,6 +48,13 @@ def test_valid_decimal_preserves_reading_contract(value, expected):
     assert dt.lee_consumo(f"{REGION} max\n{text}", REGION) == expected
 
 
+@pytest.mark.parametrize("invalid", ["9" * 5000, "²", "١", "max"], ids=["too-long", "superscript", "arabic", "max"])
+def test_consumption_skips_invalid_rows_and_returns_first_valid(invalid):
+    invalid_row = f"{REGION} {invalid}\n"
+    assert dt.lee_consumo(invalid_row, REGION) is None
+    assert dt.lee_consumo(f"{invalid_row}other 9\n{REGION} 0\n{REGION} 7\n", REGION) == 0
+
+
 def test_evalua_cabe_y_cada_causa_de_rechazo():
     ok = {"motor": 30 * dt.GIB, "user": 5 * dt.GIB}
     assert dt.evalua(CAPACIDAD, ok) == (True, [])

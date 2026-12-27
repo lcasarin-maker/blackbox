@@ -58,8 +58,10 @@ def lee_region(texto: str) -> tuple[str, int] | None:
 def lee_consumo(texto: str, region: str) -> int | None:
     for fila in texto.splitlines():
         campos = fila.split()
-        if len(campos) == 2 and campos[0] == region and re.fullmatch(r"[0-9]+", campos[1]):
-            return _decimal(campos[1])
+        if len(campos) == 2 and campos[0] == region:
+            value = _decimal(campos[1])
+            if value is not None:
+                return value
     return None
 
 
