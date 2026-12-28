@@ -885,17 +885,18 @@ def _full_avg10_de(cg: Path) -> float | None:
 
 
 def presiones_slices() -> dict[str, float | None]:
-    """`memory.pressure full avg10` de app.slice, docker.slice y system.slice. None = no se pudo leer."""
+    """Read memory.pressure full avg10 from active slices; None means unreadable."""
     apps = sorted(CGROUP_ROOT.glob("user.slice/user-*.slice/user@*.service/app.slice"))
+    model_slice = CGROUP_ROOT / "bbllmlocal.slice"
     return {"app": _full_avg10_de(apps[0]) if apps else None,
             "docker": _full_avg10_de(CGROUP_ROOT / "docker.slice"),
-            "system": _full_avg10_de(CGROUP_ROOT / "system.slice")}
+            "system": _full_avg10_de(CGROUP_ROOT / "system.slice"),
+            "llmlocal": _full_avg10_de(model_slice) if model_slice.exists() else 0.0}
 
 
 def clasifica_atasco(p: dict[str, float | None]) -> str:
-    """Pura. `confinado`: app.slice sobre el corte y docker/system sin presion; `general`: cualquier otra
-    combinacion con datos; `sin_dato`: falta alguna lectura (no se puede afirmar que este confinado)."""
-    app, otras = p.get("app"), [p.get("docker"), p.get("system")]
+    """Classify app-only pressure only when every other active slice is quiet."""
+    app, otras = p.get("app"), [p.get("docker"), p.get("system"), p.get("llmlocal", 0.0)]
     if app is None or any(o is None for o in otras):
         return "sin_dato"
     if app >= PSI_ACT_FULL_AVG10 and all(o is not None and o <= ATASCO_OTRAS_MAX for o in otras):

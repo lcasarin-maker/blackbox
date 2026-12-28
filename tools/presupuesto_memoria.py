@@ -127,12 +127,25 @@ DECLARACION = Path(os.environ.get(
 # el UID, que se resuelve en tiempo de ejecucion.
 def _slices() -> dict[str, Path]:
     uid = os.getuid()
-    return {
+    slices = {
         "app.slice (escritorio y arneses)":
             CGROUP / "user.slice" / f"user-{uid}.slice" / f"user@{uid}.service" / "app.slice",
         "docker.slice (contenedores)": CGROUP / "docker.slice",
         "system.slice (servicios del sistema)": CGROUP / "system.slice",
     }
+    model_slice = CGROUP / "bbllmlocal.slice"
+    if model_slice.exists():
+        try:
+            scopes = sorted(path for path in model_slice.iterdir() if path.is_dir())
+        except OSError:
+            scopes = []
+        if scopes:
+            for index, scope in enumerate(scopes, start=1):
+                slices[f"llmlocal scope {index}"] = scope
+        else:
+            # An unreadable or empty parent has no provable cap.
+            slices["bbllmlocal.slice (unverified scope)"] = model_slice
+    return slices
 
 
 def mem_total_gib() -> float | None:
@@ -322,10 +335,12 @@ def presupuesto() -> dict:
     """La cuenta entera, en un dict. Sin veredicto: eso lo pone `main`."""
     total = mem_total_gib()
     filas = []
+    model_slice = CGROUP / "bbllmlocal.slice"
     for nombre, ruta in _slices().items():
         t = techo_gib(ruta)
         filas.append({"nombre": nombre, "techo_gib": t, "uso_gib": uso_gib(ruta),
-                      "existe": (ruta / "memory.max").exists()})
+                      "existe": (ruta / "memory.max").exists(),
+                      "required": ruta == model_slice or ruta.parent == model_slice})
     pico = pico_gpu_observado_mib()
     suelo = suelo_gpu_gib()
     decl, decl_motivo = declaracion_excursion()
@@ -339,6 +354,8 @@ def presupuesto() -> dict:
     gasto = None if suelo is None else suelo["gib"]
     for f in filas:
         if not f["existe"]:
+            if f["required"]:
+                sin_techo.append(f["nombre"])
             continue
         if f["techo_gib"] is None:
             sin_techo.append(f["nombre"])
@@ -386,7 +403,8 @@ def _mostrar_compromisos(p: dict) -> None:
               f" {suelo['p50']:.1f} -- la meseta mueve {suelo['p95'] - suelo['p50']:.1f})")
     for fila in p["slices"]:
         if not fila["existe"]:
-            print(f"[presupuesto]   {fila['nombre']:<38} AUSENTE")
+            state = "UNVERIFIED" if fila["required"] else "AUSENTE"
+            print(f"[presupuesto]   {fila['nombre']:<38} {state}")
         elif fila["techo_gib"] is None:
             print(f"[presupuesto]   {fila['nombre']:<38} SIN TECHO"
                   f"  (usa {fila['uso_gib']:.1f} GiB ahora, y eso es una observacion)")

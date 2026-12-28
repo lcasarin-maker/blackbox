@@ -25,6 +25,8 @@ from pathlib import Path
 
 GATEWAY_DIR = Path(__file__).resolve().parent
 CONTAINER_NAME = "llmlocal"  # kept stable across engine swaps — ai-llmlocal.service's ExecStartPre/ExecStop reference this name
+# Keep the model outside docker.slice's 16 GiB cap; Docker enforces its own 32 GiB limit.
+CONTAINER_CGROUP_PARENT = "bbllmlocal.slice"
 
 
 def build_env_args(cfg: dict) -> list[str]:
@@ -122,6 +124,7 @@ def build_vllm_args(cfg: dict) -> list[str]:
     swap = f"{swap_gb}g"
     return [
         "/usr/bin/docker", "run", "--rm", "--name", CONTAINER_NAME,
+        "--cgroup-parent", CONTAINER_CGROUP_PARENT,
         *build_network_args(cfg), "--runtime", "nvidia",
         *build_env_args(cfg),
         *build_volume_args(cfg),
