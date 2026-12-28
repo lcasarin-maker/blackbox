@@ -45,20 +45,30 @@ def consulta(url: str, cuerpo: dict[str, Any] | None = None, abre: Callable[...,
     return out if isinstance(out, dict) else None
 
 
+def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON key")
+        result[key] = value
+    return result
+
+
 def _choice(resp: dict[str, Any]) -> dict[str, Any]:
     c = resp.get("choices")
     return c[0] if isinstance(c, list) and c and isinstance(c[0], dict) else {}
 
 
 def _tokens(resp: dict[str, Any]) -> int | None:
-    t = (resp.get("usage") or {}).get("total_tokens")
+    usage = resp.get("usage")
+    t = usage.get("total_tokens") if isinstance(usage, dict) else None
     return t if isinstance(t, int) else None
 
 
 def _prueba_modelo(resp: dict[str, Any] | None, esperado: str | None) -> dict[str, Any]:
     if resp is None:
         return {"estado": NC, "motivo": "/v1/models no responde"}
-    data = resp.get("data")
+    data = resp.get("data") if isinstance(resp, dict) else None
     nombre = data[0].get("id") if isinstance(data, list) and data and isinstance(data[0], dict) else None
     if not nombre:
         return {"estado": FALLA, "motivo": "/v1/models sin modelos", "servido": None}
@@ -70,13 +80,17 @@ def _prueba_modelo(resp: dict[str, Any] | None, esperado: str | None) -> dict[st
 def _prueba_json(resp: dict[str, Any] | None) -> dict[str, Any]:
     if resp is None:
         return {"estado": NC, "motivo": "sin respuesta"}
-    txt = _choice(resp).get("message", {}).get("content")
+    if isinstance(resp, dict) and "usage" in resp and not isinstance(resp["usage"], dict):
+        return {"estado": FALLA, "motivo": "uso de tokens invalido", "tokens": None}
+    ch = _choice(resp) if isinstance(resp, dict) else {}
+    message = ch.get("message")
+    txt = message.get("content") if isinstance(message, dict) else None
     try:
-        value = json.loads(txt)
+        value = json.loads(txt, object_pairs_hook=_unique_object)
         ok = isinstance(value, dict) and list(value) == ["ok"] and value["ok"] is True
     except (TypeError, ValueError):
-        return {"estado": FALLA, "motivo": f"no parsea como JSON: {str(txt)[:80]!r}", "tokens": _tokens(resp)}
-    fin = _choice(resp).get("finish_reason")
+        return {"estado": FALLA, "motivo": f"no parsea como JSON: {str(txt)[:80]!r}", "tokens": _tokens(resp) if isinstance(resp, dict) else None}
+    fin = ch.get("finish_reason")
     if fin != "stop":
         return {"estado": FALLA, "motivo": f"finish_reason={fin!r}, se esperaba 'stop'", "tokens": _tokens(resp)}
     return {"estado": OK if ok else FALLA, "tokens": _tokens(resp), **({} if ok else {"motivo": f"JSON distinto de {{'ok': true}}: {str(txt)[:80]!r}"})}
@@ -85,14 +99,18 @@ def _prueba_json(resp: dict[str, Any] | None) -> dict[str, Any]:
 def _prueba_tool(resp: dict[str, Any] | None) -> dict[str, Any]:
     if resp is None:
         return {"estado": NC, "motivo": "sin respuesta"}
-    ch = _choice(resp)
-    calls = ch.get("message", {}).get("tool_calls") or []
+    if isinstance(resp, dict) and "usage" in resp and not isinstance(resp["usage"], dict):
+        return {"estado": FALLA, "motivo": "uso de tokens invalido", "tokens": None}
+    ch = _choice(resp) if isinstance(resp, dict) else {}
+    message = ch.get("message")
+    calls = message.get("tool_calls") if isinstance(message, dict) else None
+    calls = calls if isinstance(calls, list) else []
     fin = ch.get("finish_reason")
-    base = {"finish_reason": fin, "n_tool_calls": len(calls), "tokens": _tokens(resp)}
+    base = {"finish_reason": fin, "n_tool_calls": len(calls), "tokens": _tokens(resp) if isinstance(resp, dict) else None}
     if not calls:
         return {**base, "estado": FALLA, "motivo": f"cero tool_calls (finish_reason={fin!r})"}
     try:
-        args = json.loads(calls[0]["function"]["arguments"])
+        args = json.loads(calls[0]["function"]["arguments"], object_pairs_hook=_unique_object)
     except (KeyError, TypeError, ValueError):
         return {**base, "estado": FALLA, "motivo": "argumentos de tool_call no son JSON valido"}
     if fin != "tool_calls":

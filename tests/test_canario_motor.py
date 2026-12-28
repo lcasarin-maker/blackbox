@@ -185,3 +185,27 @@ def test_tool_contract_rejects_wrong_call(calls: list[Any]) -> None:
 def test_tool_contract_accepts_numeric_floats() -> None:
     response = _chat(calls=[{"function": {"name": "suma", "arguments": '{"a": 2.0, "b": 3.0}'}}], fin="tool_calls")
     assert c.evalua(MODELOS, OK_JSON, response)["pruebas"]["tool"]["estado"] == c.OK
+
+
+@pytest.mark.parametrize("target", ["json", "tool"])
+def test_duplicate_json_keys_fail(target: str) -> None:
+    response = (_chat('{"ok": false, "ok": true}') if target == "json" else
+                _chat(calls=[{"function": {"name": "suma", "arguments": '{"a": 0, "a": 2, "b": 3}'}}], fin="tool_calls"))
+    result = c.evalua(MODELOS, response if target == "json" else OK_JSON, response if target == "tool" else OK_TOOL)
+    assert result["pruebas"][target]["estado"] == c.FALLA
+
+
+@pytest.mark.parametrize("target,response", [
+    ("modelo", []), ("json", []), ("tool", []),
+    ("json", {"choices": [{"message": None}]}),
+    ("json", {"choices": [{"message": {"content": '{"ok": true}'}, "finish_reason": "stop"}], "usage": 1}),
+    ("tool", {**OK_TOOL, "usage": 1}),
+    ("tool", {"choices": [{"message": None}]}),
+    ("tool", {"choices": [{"message": {"tool_calls": 1}}]}),
+])
+def test_malformed_response_fails_without_exception(target: str, response: Any) -> None:
+    responses = {"modelo": MODELOS, "json": OK_JSON, "tool": OK_TOOL}
+    responses[target] = response
+    result = c.evalua(responses["modelo"], responses["json"], responses["tool"])
+    assert result["pruebas"][target]["estado"] == c.FALLA
+    assert result["estado_general"] == c.FALLA
