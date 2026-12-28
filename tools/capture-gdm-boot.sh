@@ -47,7 +47,8 @@ copy_xorg_logs gdm "$gdm_home/.local/share/xorg" sudo -n
 copy_xorg_logs system /var/log sudo -n
 
 read_journal() {
-    sudo -n journalctl --boot "$boot_id" --output short-monotonic --no-pager "$@"
+    # journalctl needs the ID attached with "=" and without hyphens.
+    sudo -n journalctl --boot="${boot_id//-/}" --output short-monotonic --no-pager "$@"
 }
 read_journal --dmesg > "$capture/kernel.journal"
 read_journal --unit gdm.service > "$capture/gdm.journal"

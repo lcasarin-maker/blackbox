@@ -54,6 +54,79 @@ Criterio de la ronda:
 - Lo ya instalado en el host no cambia.
 - `git push --dry-run` no lo ejecuta el ejecutor. El integrador comprueba que la compuerta no selecciona `clock-gpu-ab-required`.
 
+## Incidente 2026-12-27: HDMI desconectado con la espera de GDM ya instalada
+
+La espera de GDM no evitó esta pantalla negra. Xorg sí arrancó y el conector HDMI del GPU quedó
+`disconnected`. Es un síntoma distinto al de los arranques del 2026-12-10, donde Xorg fallaba.
+
+| Arranque | Kernel | Condición | Resultado |
+|---|---|---|---|
+| 23:01 | 7.0.0-1028 | reinicio con el monitor prendido, según Luis | negra; `card0-HDMI-A-1` `disconnected` |
+| 23:24 | 7.0.0-1025 | tras `sudo poweroff`; volvió a encender sin un corte de corriente completo | negra, según Luis; pero Xorg registró el monitor conectado y puso 5120x1440. Duró ~1 min |
+| 23:31 | 7.0.0-1025 | tras desconectar de la corriente la ATOM y el monitor | escritorio visible; HDMI `connected` |
+
+Medido en el arranque de las 23:01:
+
+- `gdm.service` activo, `bb-wait-nvidia-drm.sh` con `status=0/SUCCESS`, Xorg y gnome-shell en `nvidia-smi`.
+- Driver 580.196.07; `modeset=1` como única opción `modeset` en `modprobe.d`; NVIDIA en `card0`.
+- Sin líneas `xid` ni `oops` en el journal del kernel.
+- `echo detect` en el conector durante 80 s, con cambio de entrada del monitor: siempre `disconnected`.
+- Luis probó los cables y descartó que fueran la causa.
+
+Lo que resolvió: `sudo poweroff`, quitar la corriente a la ATOM y al monitor, prender primero el monitor
+en HDMI 1 y después la ATOM. No se sabe cuál de los dos equipos estaba trabado, porque se cortó la
+corriente a ambos a la vez. Tampoco se ha probado que sea la misma causa que la del 2026-12-10.
+
+Captura del arranque de las 23:01:
+`~/data/blackbox/pantalla-negra/3356450f-76dc-4133-bd82-2f16f8f7f3d2.46BIC6/` (journal completo en
+`completo.journal`). No tiene renglón en `arranques.txt`: `capture-gdm-boot.sh` abortó con `Failed to
+add match`, porque `journalctl --boot` exige el ID unido con `=` y sin guiones. El script quedó corregido
+el mismo día en el árbol de trabajo, sin commit y sin volver a ejecutarlo en la ATOM.
+
+Siguiente vez: cortar la corriente sólo a uno de los dos equipos, primero al monitor, para saber cuál se traba.
+
+### Comparación de siete arranques: el EDID ilegible separa los malos (2026-12-27, 23:55)
+
+Fuente: `~/projects/diag-video.txt` (journal filtrado, hasta 120 líneas por arranque). Monitor: Samsung
+Odyssey G91F por HDMI. Driver 580.196.07 en todos. `modeset=Y` y `fbdev=Y` leídos en el de las 23:49.
+
+| Arranque | Kernel | `Unable to read EDID` | simpledrm | Xorg ve el monitor | Xid 119 |
+|---|---|---|---|---|---|
+| 26-dic 12:21 | 1025 | no | sí | sí, 5120x1440 | no |
+| 27-dic 23:00 | 1028 | sí | no | no | no |
+| 27-dic 23:24 | 1025 | no | no | sí, 5120x1440 | no |
+| 27-dic 23:31 | 1025 | no | sí | sí, 5120x1440 | no |
+| 27-dic 23:37 | 1028 | sí | no | sin dato en el extracto | sí, a los 25.9 s |
+| 27-dic 23:45 | 1025 | sí | no | no | sí, a los 31.3 s |
+| 27-dic 23:49 | 1025 | sí | no | no | sí, a los 31.2 s |
+
+- `nvidia-modeset: Unable to read EDID for display device Samsung Odyssey G91F (HDMI-0)` aparece en los
+  cuatro arranques malos y en ninguno de los otros tres. Pasa con 1025 y con 1028: el kernel no los separa.
+- En los tres Xid 119 el proceso es Xorg, y el EDID ilegible aparece antes (6 a 8 s).
+- `modeset=0` no es necesario para la falla: ocurrió con `modeset=Y`. Eso contradice como causa suficiente
+  lo anotado en el issue NVIDIA/open-gpu-kernel-modules#1682.
+- Sin probar: que el EDID ilegible cause el Xid 119. Es una asociación en siete arranques.
+
+### Pruebas sin escritorio y sin HDMI (2026-12-28, kernel 1025, `multi-user.target`)
+
+| Arranque | HDMI al encender | EDID | Xid 119 | Resultado |
+|---|---|---|---|---|
+| 00:02 | conectado, tras cortar la corriente a la ATOM y al monitor | ilegible | sí, ~41 s; proceso `nvidia-smi`, GDM inactivo | sin video |
+| ~00:12 | desconectado; conectado en caliente a las 00:14:44, unos 2 min después | leído, 256 bytes, sumas correctas | no | estática multicolor sin escritorio; escritorio visible al iniciar GDM |
+
+- La GPU se cuelga también sin GDM ni Xorg: esperar para abrir el escritorio no evita la falla.
+- Cortar la corriente a ambos equipos no la evita de forma fiable (falló en el de las 00:02).
+- Un solo arranque sin HDMI: apunta a la conexión HDMI durante el arranque, no lo demuestra.
+- Evidencia: `~/projects/diag-video2.txt` a `diag-video5.txt`; EDID en `~/projects/g91f-edid.bin` (contiene el
+  número de serie del monitor: no publicarlo); `~/data/blackbox/pantalla-negra/nvidia-bug-report.log.gz`,
+  tomado a las 23:57 con la GPU colgada.
+
+Rodeo temporal: encender sin HDMI, esperar, conectar el HDMI, confirmar EDID mayor que 0 e iniciar GDM.
+El equipo queda en `multi-user.target`; se revierte con `sudo systemctl set-default graphical.target`.
+
+Prueba siguiente: `FEATURE-PRUEBA-FBDEV0-ARRANQUE-HDMI-01` (arrancar con `nvidia_drm fbdev=0`). Si falla, probar
+una salida USB-C a DisplayPort. Publicado en el issue NVIDIA/open-gpu-kernel-modules#1682 el 2026-12-28.
+
 ## Límites
 
 - No tocar el kernel ni el driver: eso es de `FEATURE-PRUEBA-KERNEL-7-0-1027-UNA-VEZ-01`.
