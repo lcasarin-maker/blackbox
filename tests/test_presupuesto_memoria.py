@@ -106,6 +106,39 @@ def test_pasa_cuando_los_techos_SI_caben(monkeypatch, tmp_path):
     assert pm.main(["--check"]) == 0
 
 
+def test_dedicated_model_scope_counts_its_32_gib_limit(monkeypatch, tmp_path, capsys):
+    _montar(monkeypatch, tmp_path, app_max=str(8 * 1024**3), docker_max=str(8 * 1024**3),
+            system_max=str(4 * 1024**3), mem_kb=40 * 1024**2,
+            reserva=20.0, firma=_firma())
+    scope = pm.CGROUP / "bbllmlocal.slice" / "docker-example.scope"
+    scope.mkdir(parents=True)
+    (scope / "memory.max").write_text(str(32 * 1024**3), encoding="ascii")
+    (scope / "memory.current").write_text(str(18 * 1024**3), encoding="ascii")
+    assert pm.main(["--check"]) == 1
+    assert "los compromisos NO componen" in capsys.readouterr().err
+
+
+def test_unbounded_model_scope_fails_closed(monkeypatch, tmp_path, capsys):
+    _montar(monkeypatch, tmp_path, app_max=str(8 * 1024**3), docker_max=str(8 * 1024**3),
+            system_max=str(4 * 1024**3), reserva=20.0, firma=_firma())
+    scope = pm.CGROUP / "bbllmlocal.slice" / "docker-example.scope"
+    scope.mkdir(parents=True)
+    (scope / "memory.max").write_text("max", encoding="ascii")
+    (scope / "memory.current").write_text(str(18 * 1024**3), encoding="ascii")
+    assert pm.main(["--check"]) == 1
+    assert "sin techo" in capsys.readouterr().err
+
+
+def test_model_scope_without_readable_limit_fails_closed(monkeypatch, tmp_path, capsys):
+    _montar(monkeypatch, tmp_path, app_max=str(8 * 1024**3), docker_max=str(8 * 1024**3),
+            system_max=str(4 * 1024**3), reserva=20.0, firma=_firma())
+    scope = pm.CGROUP / "bbllmlocal.slice" / "docker-example.scope"
+    scope.mkdir(parents=True)
+    (scope / "memory.current").write_text(str(18 * 1024**3), encoding="ascii")
+    assert pm.main(["--check"]) == 1
+    assert "sin techo" in capsys.readouterr().err
+
+
 def test_un_slice_SIN_techo_se_cuenta_y_se_DICE(monkeypatch, tmp_path, capsys):
     """Un slice sin techo no se puede presupuestar, solo observar. Meterlo en la
     suma callando que es una observacion seria presentar un numero de hoy como

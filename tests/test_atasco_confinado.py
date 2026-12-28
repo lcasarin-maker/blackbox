@@ -107,12 +107,21 @@ def test_el_tope_duro_sale_del_intervalo_de_sondas(bbu):
 
 
 def test_presiones_lee_las_tres_slices_y_none_donde_no_hay_archivo(bbu, tmp_path, monkeypatch):
-    assert bbu.presiones_slices() == {"app": 50.0, "docker": 0.0, "system": 0.0}
+    assert bbu.presiones_slices() == {"app": 50.0, "docker": 0.0, "system": 0.0, "llmlocal": 0.0}
     cg, _ = arbol(tmp_path / "otra", app=None, docker=None, system=12.5)
     monkeypatch.setattr(bbu, "CGROUP_ROOT", cg)
-    assert bbu.presiones_slices() == {"app": None, "docker": None, "system": 12.5}
+    assert bbu.presiones_slices() == {"app": None, "docker": None, "system": 12.5, "llmlocal": 0.0}
     monkeypatch.setattr(bbu, "CGROUP_ROOT", tmp_path / "no-existe")
-    assert bbu.presiones_slices() == {"app": None, "docker": None, "system": None}
+    assert bbu.presiones_slices() == {"app": None, "docker": None, "system": None, "llmlocal": 0.0}
+
+
+def test_model_slice_pressure_prevents_false_app_only_classification(bbu, tmp_path):
+    model = bbu.CGROUP_ROOT / "bbllmlocal.slice"
+    model.mkdir()
+    (model / "memory.pressure").write_text(presion(5.0), encoding="ascii")
+    assert bbu.clasifica_atasco(bbu.presiones_slices()) == "general"
+    (model / "memory.pressure").unlink()
+    assert bbu.clasifica_atasco(bbu.presiones_slices()) == "sin_dato"
 
 
 def test_una_presion_sin_linea_full_o_ilegible_es_none(bbu, tmp_path):
