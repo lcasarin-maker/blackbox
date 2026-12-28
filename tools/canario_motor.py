@@ -80,8 +80,6 @@ def _prueba_modelo(resp: dict[str, Any] | None, esperado: str | None) -> dict[st
 def _prueba_json(resp: dict[str, Any] | None) -> dict[str, Any]:
     if resp is None:
         return {"estado": NC, "motivo": "sin respuesta"}
-    if isinstance(resp, dict) and "usage" in resp and not isinstance(resp["usage"], dict):
-        return {"estado": FALLA, "motivo": "uso de tokens invalido", "tokens": None}
     ch = _choice(resp) if isinstance(resp, dict) else {}
     message = ch.get("message")
     txt = message.get("content") if isinstance(message, dict) else None
@@ -99,8 +97,6 @@ def _prueba_json(resp: dict[str, Any] | None) -> dict[str, Any]:
 def _prueba_tool(resp: dict[str, Any] | None) -> dict[str, Any]:
     if resp is None:
         return {"estado": NC, "motivo": "sin respuesta"}
-    if isinstance(resp, dict) and "usage" in resp and not isinstance(resp["usage"], dict):
-        return {"estado": FALLA, "motivo": "uso de tokens invalido", "tokens": None}
     ch = _choice(resp) if isinstance(resp, dict) else {}
     message = ch.get("message")
     calls = message.get("tool_calls") if isinstance(message, dict) else None
@@ -118,7 +114,7 @@ def _prueba_tool(resp: dict[str, Any] | None) -> dict[str, Any]:
     if not isinstance(args, dict):
         return {**base, "estado": FALLA, "motivo": "argumentos no son un objeto"}
     function = calls[0].get("function", {})
-    if (len(calls) != 1 or function.get("name") != "suma" or set(args) != {"a", "b"}
+    if (len(calls) != 1 or calls[0].get("type", "function") != "function" or function.get("name") != "suma" or set(args) != {"a", "b"}
             or any(type(args[key]) not in (int, float) or args[key] != value for key, value in (("a", 2), ("b", 3)))):
         return {**base, "estado": FALLA, "motivo": "nombre o argumentos de tool_call distintos de suma(2, 3)"}
     return {**base, "estado": OK}

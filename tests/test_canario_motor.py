@@ -172,6 +172,7 @@ def test_json_contract_rejects_wrong_type_or_finish(response: dict[str, Any]) ->
 
 
 @pytest.mark.parametrize("calls", [
+    [{"type": "custom", "function": {"name": "suma", "arguments": '{"a": 2, "b": 3}'}}],
     [{"function": {"name": "other", "arguments": '{"a": 2, "b": 3}'}}],
     [{"function": {"name": "suma", "arguments": '{"a": 2, "b": 4}'}}],
     [{"function": {"name": "suma", "arguments": '{"a": true, "b": 3}'}}],
@@ -183,7 +184,7 @@ def test_tool_contract_rejects_wrong_call(calls: list[Any]) -> None:
 
 
 def test_tool_contract_accepts_numeric_floats() -> None:
-    response = _chat(calls=[{"function": {"name": "suma", "arguments": '{"a": 2.0, "b": 3.0}'}}], fin="tool_calls")
+    response = _chat(calls=[{"type": "function", "function": {"name": "suma", "arguments": '{"a": 2.0, "b": 3.0}'}}], fin="tool_calls")
     assert c.evalua(MODELOS, OK_JSON, response)["pruebas"]["tool"]["estado"] == c.OK
 
 
@@ -198,8 +199,6 @@ def test_duplicate_json_keys_fail(target: str) -> None:
 @pytest.mark.parametrize("target,response", [
     ("modelo", []), ("json", []), ("tool", []),
     ("json", {"choices": [{"message": None}]}),
-    ("json", {"choices": [{"message": {"content": '{"ok": true}'}, "finish_reason": "stop"}], "usage": 1}),
-    ("tool", {**OK_TOOL, "usage": 1}),
     ("tool", {"choices": [{"message": None}]}),
     ("tool", {"choices": [{"message": {"tool_calls": 1}}]}),
 ])
@@ -209,3 +208,16 @@ def test_malformed_response_fails_without_exception(target: str, response: Any) 
     result = c.evalua(responses["modelo"], responses["json"], responses["tool"])
     assert result["pruebas"][target]["estado"] == c.FALLA
     assert result["estado_general"] == c.FALLA
+
+
+@pytest.mark.parametrize("target", ["json", "tool"])
+@pytest.mark.parametrize("usage", [None, 1])
+def test_usage_is_optional_metadata(target: str, usage: Any) -> None:
+    responses = {"json": OK_JSON, "tool": OK_TOOL}
+    responses[target] = {**responses[target], "usage": usage}
+    result = c.evalua(MODELOS, responses["json"], responses["tool"])
+    probe = result["pruebas"][target]
+    assert result["estado_general"] == c.OK
+    assert probe["estado"] == c.OK and probe["tokens"] is None
+    if target == "tool":
+        assert probe["finish_reason"] == "tool_calls" and probe["n_tool_calls"] == 1
