@@ -20,7 +20,7 @@ import os
 import sys
 import time
 import urllib.request
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any, Callable
 
 from tools import interruptores
@@ -108,8 +108,8 @@ def _prueba_tool(resp: dict[str, Any] | None) -> dict[str, Any]:
         return {**base, "estado": FALLA, "motivo": f"cero tool_calls (finish_reason={fin!r})"}
     try:
         args = json.loads(calls[0]["function"]["arguments"], object_pairs_hook=_unique_object, parse_float=Decimal)
-    except (KeyError, TypeError, ValueError):
-        return {**base, "estado": FALLA, "motivo": "argumentos de tool_call no son JSON valido"}
+    except (KeyError, TypeError, ValueError, InvalidOperation):
+        return {**base, "estado": FALLA, "motivo": "argumentos de tool_call invalidos o con numeros fuera de rango"}
     if fin != "tool_calls":
         return {**base, "estado": FALLA, "motivo": f"finish_reason={fin!r}, se esperaba 'tool_calls'"}
     if not isinstance(args, dict):

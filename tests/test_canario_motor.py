@@ -187,7 +187,7 @@ def test_tool_contract_accepts_numeric_floats() -> None:
     assert c.evalua(MODELOS, OK_JSON, response)["pruebas"]["tool"]["estado"] == c.OK
 
 
-@pytest.mark.parametrize("argument", ["2.0000000000000001", "1e999999999", "NaN", "Infinity", "true", '"2"'])
+@pytest.mark.parametrize("argument", ["2.0000000000000001", "1e999999999", "1e9999999999999999999", "NaN", "Infinity", "true", '"2"'])
 def test_tool_contract_rejects_invalid_numeric_argument(argument: str) -> None:
     response = _chat(calls=[{"function": {"name": "suma", "arguments": '{"a": ' + argument + ', "b": 3}'}}], fin="tool_calls")
     assert c.evalua(MODELOS, OK_JSON, response)["pruebas"]["tool"]["estado"] == c.FALLA
