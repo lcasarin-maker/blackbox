@@ -20,6 +20,7 @@ import os
 import sys
 import time
 import urllib.request
+from decimal import Decimal
 from typing import Any, Callable
 
 from tools import interruptores
@@ -106,7 +107,7 @@ def _prueba_tool(resp: dict[str, Any] | None) -> dict[str, Any]:
     if not calls:
         return {**base, "estado": FALLA, "motivo": f"cero tool_calls (finish_reason={fin!r})"}
     try:
-        args = json.loads(calls[0]["function"]["arguments"], object_pairs_hook=_unique_object)
+        args = json.loads(calls[0]["function"]["arguments"], object_pairs_hook=_unique_object, parse_float=Decimal)
     except (KeyError, TypeError, ValueError):
         return {**base, "estado": FALLA, "motivo": "argumentos de tool_call no son JSON valido"}
     if fin != "tool_calls":
@@ -115,7 +116,7 @@ def _prueba_tool(resp: dict[str, Any] | None) -> dict[str, Any]:
         return {**base, "estado": FALLA, "motivo": "argumentos no son un objeto"}
     function = calls[0].get("function", {})
     if (len(calls) != 1 or calls[0].get("type", "function") != "function" or function.get("name") != "suma" or set(args) != {"a", "b"}
-            or any(type(args[key]) not in (int, float) or args[key] != value for key, value in (("a", 2), ("b", 3)))):
+            or any(type(args[key]) not in (int, Decimal) or args[key] != value for key, value in (("a", 2), ("b", 3)))):
         return {**base, "estado": FALLA, "motivo": "nombre o argumentos de tool_call distintos de suma(2, 3)"}
     return {**base, "estado": OK}
 

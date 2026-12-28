@@ -175,7 +175,6 @@ def test_json_contract_rejects_wrong_type_or_finish(response: dict[str, Any]) ->
     [{"type": "custom", "function": {"name": "suma", "arguments": '{"a": 2, "b": 3}'}}],
     [{"function": {"name": "other", "arguments": '{"a": 2, "b": 3}'}}],
     [{"function": {"name": "suma", "arguments": '{"a": 2, "b": 4}'}}],
-    [{"function": {"name": "suma", "arguments": '{"a": true, "b": 3}'}}],
     [{"function": {"name": "suma", "arguments": '{"a": 2, "b": 3, "c": 0}'}}],
     [{"function": {"name": "suma", "arguments": '{"a": 2, "b": 3}'}}] * 2,
 ])
@@ -186,6 +185,12 @@ def test_tool_contract_rejects_wrong_call(calls: list[Any]) -> None:
 def test_tool_contract_accepts_numeric_floats() -> None:
     response = _chat(calls=[{"type": "function", "function": {"name": "suma", "arguments": '{"a": 2.0, "b": 3.0}'}}], fin="tool_calls")
     assert c.evalua(MODELOS, OK_JSON, response)["pruebas"]["tool"]["estado"] == c.OK
+
+
+@pytest.mark.parametrize("argument", ["2.0000000000000001", "1e999999999", "NaN", "Infinity", "true", '"2"'])
+def test_tool_contract_rejects_invalid_numeric_argument(argument: str) -> None:
+    response = _chat(calls=[{"function": {"name": "suma", "arguments": '{"a": ' + argument + ', "b": 3}'}}], fin="tool_calls")
+    assert c.evalua(MODELOS, OK_JSON, response)["pruebas"]["tool"]["estado"] == c.FALLA
 
 
 @pytest.mark.parametrize("target", ["json", "tool"])
