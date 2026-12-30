@@ -576,7 +576,10 @@ de la GPU y dejar el cambio sin publicar.
   política del tope de reloj (unidad `atom-clock-lock`, `enable-privileged.sh`,
   los dos verificadores, la evidencia del A/B y de la telemetría térmica, y las
   dos fichas). La telemetría observacional (`bin/bb`, `atom_gpu_telemetry.py`,
-  `reloj_atascado.py`, etc.) ya no exige la evidencia.
+  `reloj_atascado.py`, etc.) ya no exige la evidencia. *Actualización 2026-12-30
+  (`DEBT-FILA-RELOJ-ACOTADA-01`):* `enable-privileged.sh` sigue en `applies_to`,
+  pero la fila inspecciona su diff contra `TEMIS_BASE` y sólo exige la
+  evidencia A/B si toca `atom-clock-lock`, `-lgc` o la sección `4b`.
 
 ## 2026-12-01 · `bb-usable.service` queda deshabilitada; `watchdog-runtime-required` es consultiva
 
@@ -604,3 +607,10 @@ La regla para congelar la carga pausable quedó actualizada el 2026-12-03: conge
 La clasificación `estado="sostenida"` vuelve a exigir una ventana llena de 60 muestras y una fracción caliente de al menos 80 %, compartiendo la activación por zona de `_alarmas_sostenidas`. `load_hot` y `zonas_en_sostenida` conservan su histéresis inmediata: entran sobre 88 °C y salen bajo 80 °C; durante la banda 80–88 °C la lista de zonas puede estar vacía. Por eso `aviso_termico.py`, `accion_termica.py` y el gate de carga que leen `estado` reaccionan después de que se llena la ventana, no ante el primer pico; la señal `load_hot` sigue describiendo el umbral inmediato.
 
 El estado `sostenida` exige una ventana completa de 60 muestras y una fracción caliente de al menos 80 %. La ventana cuenta lecturas desde 5 °C por debajo del umbral (89.8 °C con el umbral de 94.8 °C): el calor entre 88 y 89.8 °C nunca produce `sostenida`; bastan 48 lecturas calientes de las 60 de la ventana (80 %) para activarla. Una ventana vacía tarda aproximadamente cinco minutos en llenarse. Durante ese tiempo, `_motivo_estado_termico` admite carga si el estado sigue normal; la vía de temperatura absoluta sigue aplicando. `presupuesto_termico` no bloquea por sí solo toda lectura de 94.8 °C o más: si `_corroboracion` devuelve `descarta`, devuelve vacío. Por eso, con una zona `acpitz` caliente cuando el historial clasifica al GPU como ocioso (`gpu_power_w` < 60 W; lectura de zonas y tipo `acpitz`: `tools/atom_gpu_telemetry.py:452-463`; umbral y clasificación de GPU ocioso: `tools/atom_gpu_telemetry.py:199, 1103, 1183-1185`), la admisión puede seguir abierta sobre 94.8 °C hasta que cambie el estado térmico.
+
+## 2026-12-11 / 2026-12-30 · `clock-gpu-ab-required` sólo exige evidencia A/B cuando `enable-privileged.sh` toca el tope de reloj (`DEBT-FILA-RELOJ-ACOTADA-01`)
+
+- **Decidido (Luis, 2026-12-11; implementado 2026-12-30):** la fila `clock-gpu-ab-required` de `temis.json` conserva `enable-privileged.sh` en `applies_to`, pero antes de invocar `tools.verify_clock_cap_tradeoff.verify()` inspecciona `git diff -U0 $TEMIS_BASE HEAD -- enable-privileged.sh` cuando `enable-privileged.sh` es el único archivo de la política modificado. Sólo exige la evidencia A/B si el diff toca `atom-clock-lock`, `-lgc` o la sección `4b` (`# --- 4b.` .. `# --- 5.`); los cambios fuera de esa sección salen `0` con `NOT_APPLICABLE`. Las demás rutas de `applies_to` siguen exigiendo la evidencia sin excepción.
+- **Vía elegida frente a extraer script propio:** se eligió inspeccionar el diff en línea dentro de `temis.json` en lugar de mover la sección `4b` a un script separado, porque extraer el bloque tocaría `enable-privileged.sh` en este mismo cambio (disparando la propia compuerta A/B) y requeriría registrar un nuevo artefacto en inventario.
+- **Descartado:** dejar los textos de ayuda de `enable-privileged.sh` con el nombre viejo (`docker inspect`), usar `git push --no-verify`, correr ahora la prueba física A/B (ocupa la GPU durante horas y choca con el ensayo del kernel 1027) y quitar `enable-privileged.sh` de `applies_to` (dejaría pasar cambios reales al tope de reloj sin evidencia).
+- **Riesgo aceptado:** si un cambio futuro al tope de reloj dentro de `enable-privileged.sh` se escribiera fuera de la sección `4b` sin mencionar `atom-clock-lock`, `-lgc` ni `4b`, no dispararía la compuerta; la guarda de rango de sección más los tres marcadores cubre los puntos actuales de retiro e instalación.

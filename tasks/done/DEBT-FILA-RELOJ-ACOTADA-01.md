@@ -3,7 +3,7 @@ id: DEBT-FILA-RELOJ-ACOTADA-01
 kind: task
 domain: GPU
 title: "La fila clock-gpu-ab-required sólo exige la evidencia A/B cuando el cambio toca el tope de reloj"
-status: open
+status: closed
 etapa: "4"
 severity: P2
 origin: decision
@@ -54,3 +54,18 @@ Es trabajo adicional al plan de rondas y se retoma al terminar la última ronda 
 - No tocar el tope de reloj, la unidad `atom-clock-lock` ni los verificadores.
 - No cambiar otras filas de `temis.json`.
 - No correr la prueba física A/B.
+
+## Cierre (2026-12-30)
+
+- `temis.json`: la fila `clock-gpu-ab-required` conserva `enable-privileged.sh` en `applies_to` e inspecciona `git diff -U0 $TEMIS_BASE HEAD -- enable-privileged.sh` cuando es el único archivo de la política modificado; sólo exige evidencia A/B si el diff toca `atom-clock-lock`, `-lgc` o la sección `4b` (`# --- 4b.` .. `# --- 5.`).
+- `DECISIONS.md`: actualizada la entrada del 2026-12-01 y agregada la entrada del 2026-12-11 / 2026-12-30 con la decisión y lo descartado.
+- `tests/test_fila_reloj_acotada.py`: 7 pruebas (controles positivo y negativos para texto ajeno, `atom-clock-lock`, `-lgc`, sección `4b`, otras rutas de `applies_to` y archivo ajeno).
+
+Evidencia literal:
+```text
+$ python3 -m pytest -q -p no:cacheprovider tests/test_fila_reloj_acotada.py && python3 -m tools.inventario --root . --check
+.......                                                                  [100%]
+7 passed in 0.97s
+[inventario] HALLAZGOS: 0
+[inventario] OK: los dos inventarios describen el repo y la maquina.
+```
