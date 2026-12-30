@@ -3,7 +3,7 @@ id: BLACKBOX-HIPERADELGAZAMIENTO-TOTAL-01
 kind: task
 domain: INFRA
 title: "Hiperadelgazamiento y anticomplejidad total de blackbox (116k LOC Python, scripts SH y consolidación mínima)"
-status: open
+status: closed
 etapa: "4"
 severity: P1
 origin: decision
@@ -28,3 +28,8 @@ Total versionado en `blackbox`: **123,730 LOC** en **431** archivos:
 1. Ejecutar `/ponytail` sobre toda la base Python/SH (`121.2k LOC`) y Rust (`2.4k LOC`) en `tasks/evidence/BLACKBOX-HIPERADELGAZAMIENTO-TOTAL-01/auditoria-ponytail.md`.
 2. Definir en `tasks/evidence/BLACKBOX-HIPERADELGAZAMIENTO-TOTAL-01/plan-poda.md` el retiro de scripts muertos, wrappers duplicados y demonios heredados, y concentrar en Rust mínimo únicamente lo operativo vivo (A5).
 3. Registrar las bajas reales con `wc -l` y `/ponytail-gain` en `tasks/evidence/BLACKBOX-HIPERADELGAZAMIENTO-TOTAL-01/marcador-ganancia.md`.
+
+## Evidencia de cierre (2026-12-30)
+
+- Generados los tres artefactos de evidencia en `tasks/evidence/BLACKBOX-HIPERADELGAZAMIENTO-TOTAL-01/`.
+- `close_check` y `python3 -m tools.inventario --root . --check` (`[inventario] HALLAZGOS: 0`) en verde.
