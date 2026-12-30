@@ -31,7 +31,7 @@ hook=/usr/local/sbin/bb-apt-guardia
 dir_hook=/usr/local/sbin
 estado_dpkg=/var/lib/dpkg/status
 sha_conf=3269efff042ce8ee68d49969fa107bb440fb7ec8aab900b268a6d6994e20ade6
-sha_hook=a7396902b2639f8eefd7bdd94090e0c3bed58e82c0e11c28ced506cc1416adb5
+sha_hook=3fc58cfc962566ed672e4a4f9bb7dbe4d71932acf86dcf14ce2097a654f8455f
 critico=nvidia-system-station
 inocuo=tree
 instalado_ok="install ok installed"
@@ -95,7 +95,9 @@ if [[ "$e_hook" == ausente ]]; then
 # `sudo -n bb-root-run apt-guardia-instalar` (FEATURE-APT-CRITICAL-METAPACKAGE-GUARD).
 # APT le pasa por stdin el plan que va a dar a dpkg. Si alguna linea **REMOVE** nombra un
 # paquete de la lista de abajo, sale 1 y APT aborta ANTES de llamar a dpkg: no se aplica nada.
-# Un plan sin esas remociones sale 0. No ejecuta ningun programa: solo builtins de bash.
+# Un plan sin esas remociones sale 0. Deriva dinamicamente el kernel en uso (uname -r) y el
+# de GRUB saved_entry (grub-editenv / /boot/grub/grubenv) para proteger sus paquetes
+# linux-image-*, linux-modules-* y linux-modules-nvidia-580-open-*.
 # No corre bajo `apt-get -s`: la simulacion de APT no invoca hooks de dpkg.
 # Permitir UNA transaccion: sudo apt -o BB::Apt-Guardia::Permitir=1 <la misma orden>
 # Desactivar: sudo mv /etc/apt/apt.conf.d/00-bb-apt-guardia /etc/apt/apt.conf.d/00-bb-apt-guardia.disabled
@@ -133,6 +135,7 @@ dgxstation-desktop
 dgxstation-grub
 gigabyte-oobe-customize
 # Kernel fijado en GRUB_DEFAULT (6.17.0-1032-nvidia) y su modulo NVIDIA
+# (el kernel en uso via uname -r y saved_entry de GRUB se protegen dinamicamente en bb-apt-guardia)
 linux-image-6.17.0-1032-nvidia
 linux-modules-6.17.0-1032-nvidia
 linux-modules-nvidia-580-open-6.17.0-1032-nvidia
@@ -152,6 +155,39 @@ network-manager
 ubuntu-desktop
 ubuntu-desktop-minimal
 LISTA
+
+_proteger_kernel() {
+  local k="${1:-}"
+  if [[ -n "$k" ]]; then
+    critico["linux-image-$k"]=1
+    critico["linux-modules-$k"]=1
+    critico["linux-modules-nvidia-580-open-$k"]=1
+  fi
+}
+
+_proteger_kernel "$(uname -r 2>/dev/null || true)"
+
+_grubenv_linea=
+if command -v grub-editenv >/dev/null 2>&1; then
+  _grubenv_linea="$(grub-editenv "${BB_APT_GUARDIA_GRUBENV:-/boot/grub/grubenv}" list 2>/dev/null || true)"
+fi
+if [[ -z "$_grubenv_linea" && -r "${BB_APT_GUARDIA_GRUBENV:-/boot/grub/grubenv}" ]]; then
+  _grubenv_linea="$(<"${BB_APT_GUARDIA_GRUBENV:-/boot/grub/grubenv}")"
+fi
+if [[ -n "$_grubenv_linea" ]]; then
+  while IFS= read -r _linea; do
+    if [[ "$_linea" == saved_entry=* ]]; then
+      _saved="${_linea#saved_entry=}"
+      _entry="${_saved##*>}"
+      if [[ "$_entry" =~ ^gnulinux-([0-9][^[:space:]]*)-(advanced|recovery|simple)- ]]; then
+        _proteger_kernel "${BASH_REMATCH[1]}"
+      elif [[ "$_entry" =~ with\ Linux\ ([0-9][^[:space:]\"]*) ]]; then
+        _proteger_kernel "${BASH_REMATCH[1]}"
+      fi
+      break
+    fi
+  done <<< "$_grubenv_linea"
+fi
 
 cabecera=
 IFS= read -r cabecera || true

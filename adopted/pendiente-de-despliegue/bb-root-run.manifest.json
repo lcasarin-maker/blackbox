@@ -2,7 +2,7 @@
   "apt-guardia-instalar": {
     "descripcion": "Instala /usr/local/sbin/bb-apt-guardia y /etc/apt/apt.conf.d/00-bb-apt-guardia (hook DPkg::Pre-Install-Pkgs que aborta remociones de data/apt-paquetes-criticos.txt) y lo valida con APT real sobre una caja con dpkg sustituido; borra lo creado si la validacion falla (FEATURE-APT-CRITICAL-METAPACKAGE-GUARD)",
     "file": "apt-guardia-instalar.sh",
-    "sha256": "19d11e884729fa7cdb98361092d083e1defe6950a5dea7befb2edb1ca1f3e059",
+    "sha256": "8633ff28c30d16ae915fc8add3e676f4ac1a31f1764f0e14aa486e5765d0c0cf",
     "timeout": 300
   },
   "arranque-forense": {

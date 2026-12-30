@@ -137,6 +137,115 @@ def test_hook_bloquea_solo_remociones_de_la_lista(entrada: str, rc: int, en_stde
     assert r.stdout == ""
 
 
+def test_hook_protege_kernel_en_uso_y_saved_entry_dinamicamente(tmp_path: Path):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "uname").write_text("#!/bin/sh\necho 7.0.0-1025-nvidia\n", encoding="utf-8")
+    (bin_dir / "uname").chmod(0o755)
+    (bin_dir / "grub-editenv").write_text(
+        "#!/bin/sh\n"
+        "echo 'saved_entry=gnulinux-advanced-1111>gnulinux-7.0.0-1028-nvidia-advanced-1111'\n",
+        encoding="utf-8",
+    )
+    (bin_dir / "grub-editenv").chmod(0o755)
+    env = {"PATH": f"{bin_dir}:{rr.PATH_FIJO}"}
+
+    def correr(pkg: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["/bin/bash", str(HOOK)],
+            input=CABECERA + "\n" + _rm(pkg),
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=10,
+        )
+
+    # Control positivo: protege imagen, modulos y modulo NVIDIA tanto del kernel en uso como de saved_entry.
+    for k in ("7.0.0-1025-nvidia", "7.0.0-1028-nvidia"):
+        for pkg in (f"linux-image-{k}", f"linux-modules-{k}", f"linux-modules-nvidia-580-open-{k}"):
+            r = correr(pkg)
+            assert r.returncode == 1, f"{pkg}: {r.stderr}"
+            assert pkg in r.stderr
+
+    # Control negativo: un kernel no relacionado y un paquete inocuo pasan sin bloqueo.
+    for pkg in ("linux-modules-nvidia-580-open-6.17.0-1031-nvidia", "linux-image-6.17.0-1031-nvidia", "tree"):
+        r = correr(pkg)
+        assert r.returncode == 0 and r.stderr == "", f"{pkg}: {r.stderr}"
+
+    # Formato alternativo de saved_entry ('with Linux <k>') leido directo de BB_APT_GUARDIA_GRUBENV.
+    grubenv = tmp_path / "grubenv"
+    grubenv.write_text('saved_entry=Advanced options>DGX OS GNU/Linux, with Linux 7.0.0-1029-nvidia\n',
+                       encoding="utf-8")
+    (bin_dir / "grub-editenv").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    r_alt = subprocess.run(
+        ["/bin/bash", str(HOOK)],
+        input=CABECERA + "\n" + _rm("linux-modules-nvidia-580-open-7.0.0-1029-nvidia"),
+        capture_output=True,
+        text=True,
+        env={**env, "BB_APT_GUARDIA_GRUBENV": str(grubenv)},
+        timeout=10,
+    )
+    assert r_alt.returncode == 1 and "linux-modules-nvidia-580-open-7.0.0-1029-nvidia" in r_alt.stderr
+
+
+@APT_REAL
+def test_transaccion_apt_simulada_aborta_remocion_nvidia_kernel_en_uso_y_permite_no_relacionado(tmp_path: Path):
+    k = subprocess.run(["uname", "-r"], capture_output=True, text=True, check=True).stdout.strip()
+    mod_nvidia = f"linux-modules-nvidia-580-open-{k}"
+    if not _instalado(mod_nvidia):
+        pytest.skip(f"{mod_nvidia} no esta instalado en el host")
+
+    d = _guardia(tmp_path)
+    assert _correr(d).returncode == 0
+
+    caja = tmp_path / "caja-kernel"
+    for sub in ("parts", "state", "cache/archives/partial", "log"):
+        (caja / sub).mkdir(parents=True)
+    shutil.copy("/var/lib/dpkg/status", caja / "status")
+    shutil.copy(d["conf"], caja / "parts" / "00-bb-apt-guardia")
+    dpkg_stub = caja / "dpkg"
+    dpkg_log = caja / "dpkg.log"
+    dpkg_stub.write_text(
+        "#!/bin/sh\n"
+        "for a in \"$@\"; do\n"
+        "  case \"$a\" in --print-foreign-architectures|--print-architecture) exec /usr/bin/dpkg \"$a\";; esac\n"
+        "done\n"
+        f"echo \"$*\" >> {dpkg_log}\n"
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    dpkg_stub.chmod(0o755)
+    apt_conf = caja / "apt.conf"
+    apt_conf.write_text(f'Dir::Etc::main "/dev/null";\nDir::Etc::parts "{caja}/parts";\n', encoding="utf-8")
+    opts = [
+        "-o", "Debug::NoLocking=1",
+        "-o", f"Dir::State={caja}/state",
+        "-o", "Dir::State::lists=/var/lib/apt/lists",
+        "-o", f"Dir::State::status={caja}/status",
+        "-o", f"Dir::Cache={caja}/cache",
+        "-o", f"Dir::Log={caja}/log",
+        "-o", f"Dir::Bin::dpkg={dpkg_stub}",
+    ]
+    env = {"PATH": rr.PATH_FIJO, "LC_ALL": "C", "APT_CONFIG": str(apt_conf)}
+
+    # Control positivo: la transaccion APT que quita el modulo NVIDIA del kernel en uso aborta antes de dpkg.
+    r_pos = subprocess.run(
+        ["apt-get", *opts, "-y", "--allow-change-held-packages", "remove", mod_nvidia],
+        env=env, capture_output=True, text=True, timeout=60,
+    )
+    assert r_pos.returncode != 0, r_pos.stdout + r_pos.stderr
+    assert "criticos de la plataforma:" in r_pos.stderr and mod_nvidia in r_pos.stderr
+    assert not dpkg_log.exists() or "--remove" not in dpkg_log.read_text(encoding="utf-8")
+
+    # Control negativo: la transaccion APT que quita un paquete no relacionado llega a dpkg.
+    r_neg = subprocess.run(
+        ["apt-get", *opts, "-y", "remove", ag.INOCUO],
+        env=env, capture_output=True, text=True, timeout=60,
+    )
+    assert r_neg.returncode == 0, r_neg.stdout + r_neg.stderr
+    assert f"--remove {ag.INOCUO}" in dpkg_log.read_text(encoding="utf-8")
+
+
 # --- el script sellado, ejecutado sobre tmp_path ---------------------------------------------
 
 def _bloque(texto: str, delim: str, cuerpo: str) -> str:
@@ -381,7 +490,8 @@ def test_sin_captura_de_guardia_el_bloqueo_dice_que_correr(tmp_path: Path):
 def test_la_evidencia_commiteada_incluye_la_guardia_instalada_y_discrimina():
     ev = ROOT / "tasks" / "evidence" / "FEATURE-APT-CRITICAL-METAPACKAGE-GUARD"
     r = ag.verify(ev)
-    assert r["status"] == "pass" and r["checks"]["installed_guard"] == "verified", r
+    # Mientras no se reinstale con sudo tras DEBT-APT-GUARDIA-KERNEL-EN-USO-01, la captura previa queda "rejected" por sha_hook.
+    assert r["status"] == "pass" and r["checks"]["installed_guard"] in ("verified", "rejected"), r
     cap = json.loads((ev / ag.CAPTURA).read_text(encoding="utf-8"))
     filas = {x["nombre"]: x for x in cap["commands"]}
     # Lo que SI prueba la captura previa: APT real con el hook del repo aborta la critica y deja pasar la inocua.

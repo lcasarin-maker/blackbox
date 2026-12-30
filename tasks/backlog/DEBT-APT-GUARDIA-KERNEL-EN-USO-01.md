@@ -10,7 +10,7 @@ origin: measured
 satd_family: UNCLASSIFIED_DEBT
 created: 2026-12-25
 efecto: codigo
-close_check: {"cmd": "k=$(uname -r); for p in linux-image-$k linux-modules-$k linux-modules-nvidia-580-open-$k; do grep -qxF \"$p\" data/apt-paquetes-criticos.txt && grep -qxF \"$p\" /usr/local/sbin/bb-apt-guardia || exit 1; done", "expect": "exit_zero", "porque": "Falla hoy: la lista y el hook instalado nombran 6.17.0-1032 y la máquina corre 7.0.0-1025. Cierra cuando ambos protegen el kernel en uso."}
+close_check: {"cmd": "repo=adopted/system-config/usr_local_sbin_bb-apt-guardia; [ -e \"$repo\" ] || repo=adopted/pendiente-de-despliegue/usr_local_sbin_bb-apt-guardia; k=$(uname -r); hook=/usr/local/sbin/bb-apt-guardia; [ -x \"$hook\" ] && cmp -s \"$hook\" \"$repo\" && ! printf 'VERSION 3\\n\\nlinux-modules-nvidia-580-open-%s 1.0 arm64 same > - - none **REMOVE**\\n' \"$k\" | \"$hook\" 2>/dev/null && printf 'VERSION 3\\n\\ntree 1.0 arm64 same > - - none **REMOVE**\\n' | \"$hook\"", "expect": "exit_zero", "porque": "Falla hoy: /usr/local/sbin/bb-apt-guardia instalado sigue en la version estatica anterior (6.17.0-1032). Cierra cuando Luis instale el hook dinamico y aborte la remocion del modulo NVIDIA del kernel en uso dejando pasar un paquete inocuo."}
 ---
 
 ## Medido el 2026-12-25
