@@ -902,15 +902,22 @@ def presiones_slices() -> dict[str, float | None]:
     """Read memory.pressure full avg10 from active slices; None means unreadable."""
     apps = sorted(CGROUP_ROOT.glob("user.slice/user-*.slice/user@*.service/app.slice"))
     model_slice = CGROUP_ROOT / "bbllmlocal.slice"
+    orca_slices = sorted(CGROUP_ROOT.glob("user.slice/user-*.slice/user@*.service/orca_ptys_orca_daemon_*.slice"))
+    if not orca_slices:
+        orca: float | None = 0.0
+    else:
+        orca_vals = [_full_avg10_de(s) for s in orca_slices]
+        orca = None if any(v is None for v in orca_vals) else max(v for v in orca_vals if v is not None)
     return {"app": _full_avg10_de(apps[0]) if apps else None,
             "docker": _full_avg10_de(CGROUP_ROOT / "docker.slice"),
             "system": _full_avg10_de(CGROUP_ROOT / "system.slice"),
-            "llmlocal": _full_avg10_de(model_slice) if model_slice.exists() else 0.0}
+            "llmlocal": _full_avg10_de(model_slice) if model_slice.exists() else 0.0,
+            "orca": orca}
 
 
 def clasifica_atasco(p: dict[str, float | None]) -> str:
     """Classify app-only pressure only when every other active slice is quiet."""
-    app, otras = p.get("app"), [p.get("docker"), p.get("system"), p.get("llmlocal", 0.0)]
+    app, otras = p.get("app"), [p.get("docker"), p.get("system"), p.get("llmlocal", 0.0), p.get("orca", 0.0)]
     if app is None or any(o is None for o in otras):
         return "sin_dato"
     if app >= PSI_ACT_FULL_AVG10 and all(o is not None and o <= ATASCO_OTRAS_MAX for o in otras):

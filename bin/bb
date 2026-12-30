@@ -221,8 +221,24 @@ cg_reclaim() { # memory.stat -> objeto JSON con los siete campos
              printf "}" }' "$f" 2>/dev/null
 }
 
+_slice_mem_json() {
+  local name="$1" r="$2" unit="${3:-}" cur pk pk_kb ev pr rc extra=""
+  cur=$(cat "$r/memory.current" 2>/dev/null) || return 1
+  [[ "$cur" =~ ^[0-9]+$ ]] || return 1
+  # `memory.peak` no existe en todos los kernels. Su ausencia se escribe
+  # como null y no como 0: "no lo da este kernel" y "el pico fue cero" son
+  # cosas distintas, y un 0 se promediaria como si fuera una medida.
+  pk=$(cat "$r/memory.peak" 2>/dev/null)
+  if [ -n "$pk" ]; then pk_kb=$(( pk / 1024 )); else pk_kb=null; fi
+  ev=$(cg_campos "$r/memory.events"); pr=$(cg_campos "$r/memory.pressure")
+  rc=$(cg_reclaim "$r/memory.stat")
+  [ -n "$unit" ] && extra=",\"unit\":\"$(json_escape "$unit")\""
+  printf '{"slice":"%s"%s,"cur_kb":%s,"peak_kb":%s,"events":%s,"pressure":%s,"reclaim":%s}' \
+    "$name" "$extra" "$(( cur / 1024 ))" "$pk_kb" "$ev" "$pr" "${rc:-null}"
+}
+
 slices_mem() {
-  local cg="${BB_CGROUP_ROOT:-/sys/fs/cgroup}" uid n r cur pk pk_kb ev pr rc out=""
+  local cg="${BB_CGROUP_ROOT:-/sys/fs/cgroup}" uid n r entry out=""
   uid=$(id -u)
   for n in app docker system; do
     case $n in
@@ -230,15 +246,13 @@ slices_mem() {
       docker) r="$cg/docker.slice" ;;
       system) r="$cg/system.slice" ;;
     esac
-    cur=$(cat "$r/memory.current" 2>/dev/null) || continue
-    # `memory.peak` no existe en todos los kernels. Su ausencia se escribe
-    # como null y no como 0: "no lo da este kernel" y "el pico fue cero" son
-    # cosas distintas, y un 0 se promediaria como si fuera una medida.
-    pk=$(cat "$r/memory.peak" 2>/dev/null)
-    if [ -n "$pk" ]; then pk_kb=$(( pk / 1024 )); else pk_kb=null; fi
-    ev=$(cg_campos "$r/memory.events"); pr=$(cg_campos "$r/memory.pressure")
-    rc=$(cg_reclaim "$r/memory.stat")
-    out="${out}{\"slice\":\"$n\",\"cur_kb\":$(( cur / 1024 )),\"peak_kb\":$pk_kb,\"events\":$ev,\"pressure\":$pr,\"reclaim\":${rc:-null}},"
+    entry=$(_slice_mem_json "$n" "$r") || continue
+    out="${out}${entry},"
+  done
+  for r in "$cg"/user.slice/user-*.slice/user@*.service/orca_ptys_orca_daemon_*.slice; do
+    [ -d "$r" ] || continue
+    entry=$(_slice_mem_json "orca" "$r" "${r##*/}") || continue
+    out="${out}${entry},"
   done
   printf '%s' "${out%,}"
 }

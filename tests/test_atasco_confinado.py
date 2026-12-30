@@ -107,12 +107,33 @@ def test_el_tope_duro_sale_del_intervalo_de_sondas(bbu):
 
 
 def test_presiones_lee_las_tres_slices_y_none_donde_no_hay_archivo(bbu, tmp_path, monkeypatch):
-    assert bbu.presiones_slices() == {"app": 50.0, "docker": 0.0, "system": 0.0, "llmlocal": 0.0}
+    assert bbu.presiones_slices() == {"app": 50.0, "docker": 0.0, "system": 0.0, "llmlocal": 0.0, "orca": 0.0}
     cg, _ = arbol(tmp_path / "otra", app=None, docker=None, system=12.5)
     monkeypatch.setattr(bbu, "CGROUP_ROOT", cg)
-    assert bbu.presiones_slices() == {"app": None, "docker": None, "system": 12.5, "llmlocal": 0.0}
+    assert bbu.presiones_slices() == {"app": None, "docker": None, "system": 12.5, "llmlocal": 0.0, "orca": 0.0}
     monkeypatch.setattr(bbu, "CGROUP_ROOT", tmp_path / "no-existe")
-    assert bbu.presiones_slices() == {"app": None, "docker": None, "system": None, "llmlocal": 0.0}
+    assert bbu.presiones_slices() == {"app": None, "docker": None, "system": None, "llmlocal": 0.0, "orca": 0.0}
+
+
+def test_orca_slice_pressure_is_reported(bbu, tmp_path, monkeypatch):
+    # (c) tree without Orca slice preserves current clasifica_atasco classification
+    assert bbu.clasifica_atasco(bbu.presiones_slices()) == "confinado"
+
+    # (a) synthetic cgroup tree with pressure only in orca_ptys_orca_daemon_<id>.slice
+    cg, _ = arbol(tmp_path / "solo_orca", app=0.0, docker=0.0, system=0.0)
+    orca_solo = cg / "user.slice" / "user-1000.slice" / "user@1000.service" / "orca_ptys_orca_daemon_42.slice"
+    orca_solo.mkdir(parents=True)
+    (orca_solo / "memory.pressure").write_text(presion(25.0), encoding="ascii")
+    monkeypatch.setattr(bbu, "CGROUP_ROOT", cg)
+    presiones = bbu.presiones_slices()
+    assert presiones == {"app": 0.0, "docker": 0.0, "system": 0.0, "llmlocal": 0.0, "orca": 25.0}
+    assert bbu.clasifica_atasco(presiones) == "general"
+
+    # (b) unreadable Orca slice reports missing (None) and classifies as sin_dato
+    (orca_solo / "memory.pressure").unlink()
+    presiones_sin_dato = bbu.presiones_slices()
+    assert presiones_sin_dato["orca"] is None
+    assert bbu.clasifica_atasco(presiones_sin_dato) == "sin_dato"
 
 
 def test_model_slice_pressure_prevents_false_app_only_classification(bbu, tmp_path):

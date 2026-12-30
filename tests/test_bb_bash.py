@@ -1451,6 +1451,20 @@ def test_sin_memory_peak_en_el_kernel_se_escribe_null_y_no_cero(datos, tmp_path)
     assert all(x["peak_kb"] is None and x["cur_kb"] == 1024 for x in s), s
 
 
+def test_la_muestra_guarda_la_memoria_y_presion_del_slice_de_orca(datos, tmp_path):
+    env = _cg_slices(tmp_path)
+    orca = Path(env["BB_CGROUP_ROOT"]) / "user.slice" / f"user-{os.getuid()}.slice" / f"user@{os.getuid()}.service" / "orca_ptys_orca_daemon_99.slice"
+    orca.mkdir(parents=True)
+    (orca / "memory.current").write_text(str(2048 * 1024), encoding="ascii")
+    (orca / "memory.pressure").write_text("some avg10=1.00 avg60=0.00 avg300=0.00 total=0\nfull avg10=12.50 avg60=0.00 avg300=0.00 total=0\n", encoding="ascii")
+    correr(["sample"], datos, env)
+    s = _slices_de_la_muestra(datos)
+    orca_entry = next(x for x in s if x["slice"] == "orca")
+    assert orca_entry["cur_kb"] == 2048
+    assert orca_entry["unit"] == "orca_ptys_orca_daemon_99.slice"
+    assert orca_entry["pressure"]["full_avg10"] == 12.5
+
+
 # =====================================================================
 # el invariante de las listas `head -5`, que es lo unico que prometen
 # =====================================================================
