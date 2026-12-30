@@ -999,10 +999,9 @@ fn worker_protocol_separates_instrument_failure_from_subject_failure() {
 
 #[test]
 fn close_check_runs_subject_and_negative_in_private_bwrap() {
-    let evidence = PathBuf::from(
-        std::env::var("BB_USABLE_EVIDENCE")
-            .unwrap_or_else(|_| "tasks/evidence/BB-RUST-USABLE-PARIDAD-01/ejecucion".to_owned()),
-    );
+    let evidence = std::env::var("BB_USABLE_EVIDENCE")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| std::env::temp_dir().join("bb-usable-paridad-evidence"));
     let tmp = std::env::var("BB_USABLE_TMP")
         .unwrap_or_else(|_| "/tmp/bb-usable-paridad-tmp".to_owned());
     fs::create_dir_all(&evidence).expect("directorio de evidencia autorizado");
