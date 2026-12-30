@@ -172,9 +172,7 @@ def test_apt_evaluado_directamente_es_unknown_con_los_controles_que_faltan_no_un
 
 
 def test_todo_id_soportado_sin_evaluador_propio_tiene_sus_controles_declarados() -> None:
-    from tools.forum_hardware_subjects import IDS as RAW
-
-    propios = set(ff.PREFLIGHTS) | RAW | {FALLBACK, "FORUM-02-PSTORE-KERNEL-REGRESSION"}
+    propios = set(ff.PREFLIGHTS) | {FALLBACK, "FORUM-02-PSTORE-KERNEL-REGRESSION"}
     assert (ff.SUPPORTED - propios) <= set(ff.MISSING_CONTROLS)
 
 

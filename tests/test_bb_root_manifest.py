@@ -1088,22 +1088,27 @@ def _watchdog(tmp_path: Path, fuser_cuerpo: str, sysfs: dict[str, str]) -> subpr
                      {"fuser": fuser_cuerpo})
 
 
+def _parse_fuser(argv: list[str], output: str) -> dict[str, list[int]]:
+    if "fuser" not in argv:
+        return {}
+    pids = re.findall(r"(?m)^\S*watchdog\S*:\s*(?:\S+\s+)?(\d+)\s+[A-Z.]+\s+\S+", output)
+    return {"owner_pids": sorted({int(pid) for pid in pids})}
+
+
 def test_watchdog_propietario_da_el_pid_que_el_verificador_acepta(tmp_path: Path):
-    from tools import forum_hardware_subjects as fh
     (tmp_path / "fuser.txt").write_text(FUSER_ROOT, encoding="utf-8")
     r = _watchdog(tmp_path, f"cat {tmp_path / 'fuser.txt'} >&2\nexit 0\n", SYSFS_WD)
     assert r.returncode == 0, r.stdout
     assert "fuser rc=0" in r.stdout and "identity=SBSA Generic Watchdog" in r.stdout and "bootstatus=0" in r.stdout
-    assert fh._parse_fuser(["fuser", "-v", "/dev/watchdog", "/dev/watchdog0"], r.stdout) == {"owner_pids": [1]}
+    assert _parse_fuser(["fuser", "-v", "/dev/watchdog", "/dev/watchdog0"], r.stdout) == {"owner_pids": [1]}
 
 
 def test_watchdog_propietario_control_negativo_fuser_sin_dueno_no_inventa_pid(tmp_path: Path):
     # Es lo que da `fuser` como usuario (medido 2026-10-14: rc=1, sin salida): el verificador debe quedar en unknown.
-    from tools import forum_hardware_subjects as fh
     r = _watchdog(tmp_path, "exit 1\n", {k: v for k, v in SYSFS_WD.items() if k != "bootstatus"})
     assert r.returncode == 0, r.stdout
     assert "fuser rc=1" in r.stdout and "bootstatus: ilegible o ausente" in r.stdout
-    assert fh._parse_fuser(["fuser", "-v", "/dev/watchdog0"], r.stdout) == {"owner_pids": []}
+    assert _parse_fuser(["fuser", "-v", "/dev/watchdog0"], r.stdout) == {"owner_pids": []}
 
 
 # --- drm-modeset-leer: ejecutado con el sysfs de nvidia_drm sustituido -------------------

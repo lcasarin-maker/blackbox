@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any, Callable
 
-from tools import forum_finding, forum_hardware_subjects, provider_trace
+from tools import forum_finding, provider_trace
 from tools import verify_clock_cap_tradeoff, verify_gpu_clock_cap_ab
 from tools import verify_usb_hid_postupdate, verify_wifi_isolation
 
@@ -16,7 +16,6 @@ READERS: tuple[tuple[str, Callable[[Path], object]], ...] = (
     ("usb", verify_usb_hid_postupdate._read),
     ("wifi", verify_wifi_isolation._read_capture),
     ("forum", forum_finding._read_json),
-    ("forum_subject", lambda path: forum_hardware_subjects._read_capture(path)),
     ("provider", provider_trace.analyze_file),
     ("tradeoff", verify_clock_cap_tradeoff.verify),
 )
@@ -28,8 +27,6 @@ def _rejected(kind: str, path: Path) -> bool:
         return isinstance(value, dict) and value.get("could_not_run_count") == 1
     if kind == "tradeoff":
         return isinstance(value, dict) and value.get("status") == "unknown"
-    if kind == "forum_subject":
-        return isinstance(value, tuple) and value[0] is None
     if kind == "wifi":
         return value is None
     return value is None

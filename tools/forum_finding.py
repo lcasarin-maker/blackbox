@@ -171,10 +171,6 @@ def evaluate(finding_id: str, evidence: str | Path | None = None) -> dict[str, A
     directory = Path(evidence) if evidence is not None else ROOT / "tasks/evidence" / finding_id
     if finding_id == "FEATURE-FORUM-PROVIDER-FALLBACK-REGRESSION-01":
         return _evaluate_provider_fallback(directory)
-    from tools.forum_hardware_subjects import IDS as RAW_SUBJECT_IDS, evaluate as evaluate_subject
-
-    if finding_id in RAW_SUBJECT_IDS:
-        return evaluate_subject(finding_id, directory)
     return _evaluate_supported(finding_id, directory)
 
 

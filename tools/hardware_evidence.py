@@ -12,15 +12,6 @@ ROOT = Path(__file__).resolve().parents[1]
 MAX_CAPTURE_BYTES = 8 * 1024 * 1024
 
 
-def _generated_id_sets() -> tuple[set[str], set[str]]:
-    # Batch membership comes from source-generated evaluator constants. Runtime
-    # edits to a JSON inventory must never change which predicate owns an ID.
-    from tools.hardware_batch02_controls import IDS as BATCH02_IDS
-    from tools.hardware_batch03_controls import CARD_IDS as BATCH03_IDS
-
-    return set(BATCH02_IDS), set(BATCH03_IDS)
-
-
 def _result(status: str, reason: str, files: list[str] | None = None) -> dict[str, Any]:
     return {"status": status, "reason": reason, "files": files or [],
             "fail": int(status == "fail"), "could_not_run": int(status == "unknown")}
@@ -97,19 +88,6 @@ def inspect_bundle(finding_id: str, evidence: Path, required: set[str]) -> dict[
     return _result("unknown", "raw traces are intact; domain predicates and controls require adjudication", files)
 
 
-def _verify_generated(finding_id: str, path: Path) -> dict[str, Any] | None:
-    batch02_ids, batch03_ids = _generated_id_sets()
-    if finding_id in batch02_ids:
-        from tools.hardware_batch02_controls import verify as verify_batch02
-
-        return verify_batch02(finding_id, path)
-    if finding_id in batch03_ids:
-        from tools.hardware_batch03_controls import verify as verify_batch03
-
-        return _adapt_domain_result(verify_batch03(finding_id, path), path, "capture.json")
-    return None
-
-
 # Criteria stay attached to finding identity so evidence for a neighboring issue cannot
 # satisfy a control accidentally. Each label denotes an observation, never a boolean
 # supplied outside a hash-verified raw capture.
@@ -129,10 +107,6 @@ def verify(finding_id: str, evidence: str | Path | None = None, *,
            decision_sha256: str | None = None) -> dict[str, Any]:
     """Return pass/fail/unknown while preserving missing evidence as unknown."""
     path = Path(evidence) if evidence is not None else ROOT / "tasks/evidence" / finding_id
-    # Generated closure batches resolve before generic inventory.
-    generated = _verify_generated(finding_id, path)
-    if generated is not None:
-        return generated
     if finding_id == "FEATURE-FORUM-GPU-CLOCK-CAP-AB-01":
         from tools.verify_gpu_clock_cap_ab import verify as verify_gpu
 
@@ -194,5 +168,4 @@ def verify(finding_id: str, evidence: str | Path | None = None, *,
 
 def is_generated_control_id(finding_id: str) -> bool:
     """Whether a generated batch evaluator owns this exact finding ID."""
-    batch02_ids, batch03_ids = _generated_id_sets()
-    return finding_id in batch02_ids or finding_id in batch03_ids
+    return False
