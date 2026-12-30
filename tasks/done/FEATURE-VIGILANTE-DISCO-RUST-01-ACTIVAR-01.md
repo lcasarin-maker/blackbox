@@ -3,7 +3,7 @@ id: FEATURE-VIGILANTE-DISCO-RUST-01-ACTIVAR-01
 kind: feature
 domain: DISCO
 title: "Instalar y activar el temporizador bb-disco"
-status: open
+status: closed
 created: 2026-12-25
 efecto: real
 dueno: "integrador de blackbox, con permiso de Luis"
@@ -37,3 +37,8 @@ systemctl --user daemon-reload
 ```
 
 El estado y los informes quedan en `~/.local/share/blackbox/disco/`.
+
+## Evidencia de cierre (2026-12-30)
+
+- Binario compilado e instalado en `~/.local/bin/bb-disco`; `bb-disco.timer` `enabled` y `active`, `Result=success`.
+- `estado_disco.json` en esquema `bb-estado-disco/2` con informe real `revision-1798651055.txt` generado y `close_check` aprobado (`CLOSE_CHECK_ACTIVAR_OK`).
