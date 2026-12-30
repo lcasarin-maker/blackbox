@@ -3,7 +3,7 @@ id: DEBT-DISCO-RUTA-DE-ESTADO-PARA-DELFOS-01
 kind: debt
 domain: DISCO
 title: "El lector de Delfos no encuentra el estado del vigilante de disco"
-status: open
+status: closed
 created: 2026-12-25
 efecto: real
 depende_de: ["FEATURE-VIGILANTE-DISCO-RUST-01-ACTIVAR-01"]
@@ -16,3 +16,8 @@ close_check: {"cmd": "cd \"$HOME/projects/delfos\" && env -u BLACKBOX_DISCO_ESTA
 `BLACKBOX_DISCO_ESTADO` y `--bb-disco-ruta` ya permiten apuntarlo. El `close_check` quita la variable para medir la ruta por defecto: el arreglo va en Delfos.
 
 El lector acepta cualquier objeto JSON, así que el cambio de esquema no lo rompe.
+
+## Evidencia de cierre (2026-12-30)
+
+- Integrado en `delfos` `main` (`90d17a08b`), `tools/diag_generacion_datos.py` apunta por defecto a `~/.local/share/blackbox/disco/estado_disco.json`.
+- `close_check` corrido en `~/projects/delfos` sin `BLACKBOX_DISCO_ESTADO`: `OK` (`esquema == "bb-estado-disco/2"`).
