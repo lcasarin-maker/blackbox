@@ -3,7 +3,7 @@ id: DEBT-DMEM-FUGA-DE-COBRO-01
 kind: debt
 domain: GPU
 title: "El parche dmem publicado no devuelve el cobro en cuatro salidas tempranas de vidmemConstruct_IMPL"
-status: open
+status: closed
 etapa: "4"
 severity: P1
 origin: measured
@@ -22,3 +22,10 @@ Consecuencia esperada: cada fallo por esas vías sube `dmem.current` y no lo baj
 ## Alcance
 
 El mismo defecto está en el PR 1621 de NVIDIA y pasaría a las adaptaciones de otras ramas. Corregir primero el de la 580; después, las adaptaciones. Actualizar el PR requiere revisión aprobada.
+
+## Cierre
+
+- Cambio: `data/dmem/memacct-580.patch` redirige las cuatro salidas tempranas posteriores a `memacctTryCharge` en `vidmemConstruct_IMPL` hacia `done:` (`NV_CHECK_OR_ELSE` / `NV_ASSERT_OR_ELSE` / `rmStatus = NV_ERR_INVALID_ARGUMENT; goto done;`), donde `memacctReleaseCharge(pMemory->pCharge)` devuelve el cobro cuando `rmStatus != NV_OK`.
+- Verificación literal (`git apply --check` sobre 580.196.07 `HEAD`): `rc: 0`.
+- `close_check` literal:
+  `python3 -m pytest -q -p no:cacheprovider tests/test_dmem_charge_release.py` -> `6 passed in 0.08s` (rc 0).
