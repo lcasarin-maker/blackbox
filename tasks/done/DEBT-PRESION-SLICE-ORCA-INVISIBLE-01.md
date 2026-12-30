@@ -3,7 +3,7 @@ id: DEBT-PRESION-SLICE-ORCA-INVISIBLE-01
 kind: debt
 domain: memoria
 title: "bb no lee la presión de memoria del slice donde corren los agentes de Orca"
-status: open
+status: closed
 etapa: "4"
 severity: P1
 origin: measured
@@ -38,3 +38,9 @@ Que el atasco lo causaron enlaces de Rust en paralelo dentro de ese slice, con e
 ## Decisión de Luis, fuera del cierre
 
 Poner un tope propio de memoria al slice de Orca. Conviene decidirlo con el dato del punto 1.
+
+## Evidencia de cierre (2026-12-30)
+
+- Integrado en `master` (`435b7ce3` + `43b990cb`), con revisión ciega independiente (`Gemini Neon (Medium)`) en `APPROVE`.
+- `python3 -m pytest -q -p no:cacheprovider tests/test_atasco_confinado.py`: `30 passed`.
+- `python3 -m pytest -q -p no:cacheprovider tests/test_bb_bash.py -k "slice or orca"`: `9 passed`.
