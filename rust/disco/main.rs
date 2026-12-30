@@ -1,5 +1,6 @@
 //! Disk watcher: measure, decide the alert level, run a read-only cleanup review, send one notice per level change.
 //! The only files it writes are its own state and reports, inside its state directory.
+pub mod attrib;
 mod review;
 
 use serde_json::{Value, json};
@@ -215,6 +216,11 @@ pub fn run(
             }
             Err(e) => review_error = Some(format!("cleanup review failed: {e}")),
         }
+    }
+    if !cfg.dry_run
+        && let Err(e) = attrib::record_growth(&cfg.state_dir, &attrib::AttribConfig::default_for(&cfg.root), now)
+    {
+        eprintln!("bb-disco: {e}");
     }
     match state_error.or(send_error).or(review_error) {
         Some(e) => Err(e),

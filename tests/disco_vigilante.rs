@@ -382,3 +382,120 @@ fn days_and_level_change_share_one_notice() {
     assert_eq!(sent.len(), 1);
     assert!(sent[0].contains("URGENTE") && sent[0].contains("días restantes"));
 }
+
+fn write_fake_proc(proc_root: &Path, pid: u32, comm: &str, starttime: u64, write_bytes: u64, cancelled: u64) {
+    let dir = proc_root.join(pid.to_string());
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        dir.join("io"),
+        format!("write_bytes: {write_bytes}\ncancelled_write_bytes: {cancelled}\n"),
+    )
+    .unwrap();
+    let mut fields = vec!["0"; 20];
+    let st_str = starttime.to_string();
+    fields[19] = &st_str;
+    fs::write(dir.join("stat"), format!("{pid} ({comm}) S 1 {pid} {}\n", fields.join(" "))).unwrap();
+}
+
+#[test]
+fn attrib_logs_hot_dir_growth_and_stays_silent_below_threshold() {
+    let scratch = Scratch::new();
+    let state_dir = scratch.0.join("state");
+    let hot = scratch.0.join("hot");
+    let sub = hot.join("project_a").join("target");
+    fs::create_dir_all(&sub).unwrap();
+    let proc_root = scratch.0.join("empty_proc");
+    fs::create_dir_all(&proc_root).unwrap();
+
+    let cfg = disco::attrib::AttribConfig {
+        proc_root,
+        hot_roots: vec![hot.clone()],
+        max_depth: 3,
+        dir_delta_min_bytes: 1024,
+        proc_delta_min_bytes: 1024,
+        max_log_bytes: 4096,
+        scan_budget: Duration::from_secs(5),
+    };
+
+    // Baseline run: establishes snapshot without logging.
+    let first = disco::attrib::record_growth(&state_dir, &cfg, 100).unwrap();
+    assert!(!first.logged);
+    assert!(!state_dir.join("crecimiento_disco.jsonl").exists());
+
+    // Negative control: small growth (< 1024 B) writes nothing.
+    fs::write(sub.join("small.bin"), vec![1u8; 200]).unwrap();
+    let quiet = disco::attrib::record_growth(&state_dir, &cfg, 200).unwrap();
+    assert!(!quiet.logged);
+    assert!(!state_dir.join("crecimiento_disco.jsonl").exists());
+
+    // Positive control: growth >= 1024 B logs to crecimiento_disco.jsonl.
+    fs::write(sub.join("big.bin"), vec![2u8; 2048]).unwrap();
+    let grew = disco::attrib::record_growth(&state_dir, &cfg, 300).unwrap();
+    assert!(grew.logged);
+    assert!(grew.dirs.iter().any(|(p, d)| p == &sub.to_string_lossy() && *d >= 2048));
+    let log_text = fs::read_to_string(state_dir.join("crecimiento_disco.jsonl")).unwrap();
+    assert!(log_text.contains("big.bin") == false && log_text.contains("project_a/target"));
+}
+
+#[test]
+fn attrib_tracks_net_proc_io_cancelled_writes_and_pid_reuse() {
+    let scratch = Scratch::new();
+    let state_dir = scratch.0.join("state");
+    let proc_root = scratch.0.join("proc");
+    fs::create_dir_all(&proc_root).unwrap();
+    write_fake_proc(&proc_root, 101, "rustc", 500, 1000, 0);
+    write_fake_proc(&proc_root, 102, "tmpgen", 600, 1000, 0);
+
+    let cfg = disco::attrib::AttribConfig {
+        proc_root: proc_root.clone(),
+        hot_roots: Vec::new(),
+        max_depth: 3,
+        dir_delta_min_bytes: 1024,
+        proc_delta_min_bytes: 1024,
+        max_log_bytes: 4096,
+        scan_budget: Duration::from_secs(5),
+    };
+
+    assert!(!disco::attrib::record_growth(&state_dir, &cfg, 100).unwrap().logged);
+
+    // PID 101 writes 4096 net bytes; PID 102 writes 5000 but cancels all 5000 (negative control).
+    write_fake_proc(&proc_root, 101, "rustc", 500, 5096, 0);
+    write_fake_proc(&proc_root, 102, "tmpgen", 600, 6000, 5000);
+    let d1 = disco::attrib::record_growth(&state_dir, &cfg, 200).unwrap();
+    assert!(d1.logged);
+    assert_eq!(d1.procs.len(), 1);
+    assert_eq!(d1.procs[0].0, 101);
+    assert_eq!(d1.procs[0].3, 4096);
+
+    // PID reuse: PID 101 now has a new starttime (999) and only 200 net bytes -> not attributed to old baseline.
+    write_fake_proc(&proc_root, 101, "newproc", 999, 200, 0);
+    let d2 = disco::attrib::record_growth(&state_dir, &cfg, 300).unwrap();
+    assert!(!d2.logged);
+}
+
+#[test]
+fn attrib_rotates_jsonl_when_exceeding_max_log_bytes() {
+    let scratch = Scratch::new();
+    let state_dir = scratch.0.join("state");
+    let proc_root = scratch.0.join("proc");
+    fs::create_dir_all(&proc_root).unwrap();
+    write_fake_proc(&proc_root, 201, "writer", 700, 100, 0);
+
+    let cfg = disco::attrib::AttribConfig {
+        proc_root: proc_root.clone(),
+        hot_roots: Vec::new(),
+        max_depth: 3,
+        dir_delta_min_bytes: 100,
+        proc_delta_min_bytes: 100,
+        max_log_bytes: 180,
+        scan_budget: Duration::from_secs(5),
+    };
+
+    disco::attrib::record_growth(&state_dir, &cfg, 1).unwrap();
+    for step_idx in 1..=4u64 {
+        write_fake_proc(&proc_root, 201, "writer", 700, 100 + step_idx * 500, 0);
+        disco::attrib::record_growth(&state_dir, &cfg, step_idx + 1).unwrap();
+    }
+    assert!(state_dir.join("crecimiento_disco.jsonl").is_file());
+    assert!(state_dir.join("crecimiento_disco.jsonl.1").is_file());
+}
