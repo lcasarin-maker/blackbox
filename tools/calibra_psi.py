@@ -222,6 +222,12 @@ FALSOS_POSITIVOS_CONOCIDOS = [
      "ficha": "DEBT-COLAPSO-CONFINADO-A-APP-SLICE-REINICIA-LA-MAQUINA-ENTERA-01",
      "motivo": "6 min de PSI full del host 13-51 con swap agotado y app.slice en 5-16 (docker.slice y system.slice en 0.0), MemAvailable >= 32 GB y "
                "zombies=0; se recupero sin reinicio y con el motor sano. Punto ciego: DEBT-PRESION-SLICE-ORCA-INVISIBLE-01"},
+    {"ventana": ("2026-12-29 13:34", "2026-12-29 13:46"),
+     "ficha": "DEBT-CLIO-ANTIGRAVITY-COLAPSO-APP-SLICE-01",
+     "motivo": "clio-rs de Antigravity llego a 31.4 GiB en snap.antigravity.*, agoto app.slice y bb-usable reinicio la maquina con el motor sano"},
+    {"ventana": ("2026-12-30 10:13", "2026-12-30 10:21"),
+     "ficha": "DEBT-CLIO-ANTIGRAVITY-COLAPSO-APP-SLICE-01",
+     "motivo": "git show en snap.antigravity.* llego a 32.0 GiB (deepclean_repo.py sobre commit octopus), agoto app.slice (413s) hasta matar el pid; pendiente desplegar escalon generalizado"},
 ]
 
 
