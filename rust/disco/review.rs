@@ -24,7 +24,7 @@ fn is_cache(path: &Path) -> bool {
     matches!(name, "node_modules" | "__pycache__" | "_cacache")
         || (parent == ".cache" && name != "huggingface")
         || (parent == ".cargo" && name == "registry")
-        || path.join("CACHEDIR.TAG").is_file()
+        || fs::symlink_metadata(path.join("CACHEDIR.TAG")).is_ok_and(|m| m.is_file())
 }
 
 fn lower_priority() {

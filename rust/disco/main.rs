@@ -97,14 +97,78 @@ pub struct Outcome {
     pub future_samples: usize,
 }
 
+fn is_own_temporary_name(name: &str) -> bool {
+    let Some(rest) = name.strip_prefix(".tmp-") else {
+        return false;
+    };
+    let Some((pid, stamp)) = rest.split_once('-') else {
+        return false;
+    };
+    !pid.is_empty()
+        && !stamp.is_empty()
+        && pid.bytes().all(|b| b.is_ascii_digit())
+        && stamp.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn remove_own_temporary(path: &Path) {
+    if fs::symlink_metadata(path).is_ok_and(|m| m.is_file())
+        && path.file_name().and_then(|n| n.to_str()).is_some_and(is_own_temporary_name)
+    {
+        let _ = fs::remove_file(path);
+    }
+}
+
+fn clean_orphan_temporaries(state_dir: &Path) {
+    let Ok(entries) = fs::read_dir(state_dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        remove_own_temporary(&entry.path());
+    }
+}
+
 /// Atomic replace of one of our own files (state or report) through our own temporary file.
 fn write_own(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
     let temporary = path.with_file_name(format!(".tmp-{}-{stamp}", std::process::id()));
     let mut file = OpenOptions::new().write(true).create_new(true).open(&temporary)?;
     let result = file.write_all(bytes).and_then(|_| file.sync_all()).and_then(|_| fs::rename(&temporary, path));
-    if result.is_err() { let _ = fs::remove_file(&temporary); }
+    if result.is_err() { remove_own_temporary(&temporary); }
     result
+}
+
+fn validate_state(v: &Value) -> Result<(), String> {
+    if v.get("capacity_level").and_then(Value::as_u64).is_none() {
+        return Err("state malformed: missing or invalid capacity_level".into());
+    }
+    if v.get("days_alarm").and_then(Value::as_bool).is_none() {
+        return Err("state malformed: missing or invalid days_alarm".into());
+    }
+    if v.get("level").and_then(Value::as_u64).is_none() {
+        return Err("state malformed: missing or invalid level".into());
+    }
+    if v.get("reviewed_level").and_then(Value::as_u64).is_none() {
+        return Err("state malformed: missing or invalid reviewed_level".into());
+    }
+    let Some(samples) = v.get("samples").and_then(Value::as_array) else {
+        return Err("state malformed: missing or invalid samples".into());
+    };
+    if !samples.iter().all(|s| {
+        s.as_array()
+            .is_some_and(|a| a.len() == 2 && a[0].as_u64().is_some() && a[1].as_u64().is_some())
+    }) {
+        return Err("state malformed: invalid sample entry".into());
+    }
+    if v.get("report").is_some_and(|r| !r.is_null() && !r.is_string()) {
+        return Err("state malformed: invalid report".into());
+    }
+    if v.get("last_notice_ts").is_some_and(|t| !t.is_null() && t.as_u64().is_none()) {
+        return Err("state malformed: invalid last_notice_ts".into());
+    }
+    if v.get("announced_days").is_some_and(|a| !a.is_null() && a.as_bool().is_none()) {
+        return Err("state malformed: invalid announced_days".into());
+    }
+    Ok(())
 }
 
 pub fn run(
@@ -113,15 +177,24 @@ pub fn run(
     now: u64,
     send: &mut dyn FnMut(&str) -> Result<(), String>,
 ) -> Result<Outcome, String> {
+    if cfg.state_dir.to_str().is_none() {
+        return Err("state directory path is not valid UTF-8".to_string());
+    }
     let sample = sample.map_err(|e| format!("measurement impossible: {e}"))?;
     if !cfg.dry_run {
         fs::create_dir_all(&cfg.state_dir).map_err(|e| format!("state directory: {e}"))?;
+        clean_orphan_temporaries(&cfg.state_dir);
     }
     let state_file = cfg.state_dir.join("estado_disco.json");
     let mut state_error = None;
     let previous: Value = match fs::read(&state_file) {
         Ok(bytes) => match serde_json::from_slice::<Value>(&bytes) {
-            Ok(v) if v["esquema"] == SCHEMA => v,
+            Ok(v) if v["esquema"] == SCHEMA => {
+                if let Err(e) = validate_state(&v) {
+                    state_error = Some(e);
+                }
+                v
+            }
             Ok(_) => { state_error = Some("state schema mismatch".to_string()); Value::Null },
             Err(e) => { state_error = Some(format!("state corrupt: {e}")); Value::Null },
         },
@@ -154,7 +227,7 @@ pub fn run(
     let mut report = previous["report"].as_str().map(PathBuf::from)
         .filter(|path| path.parent() == Some(cfg.state_dir.as_path()) && path.file_name().is_some());
     // A review that failed or was interrupted keeps its path, so the notice already sent stays true.
-    if review_due && report.as_ref().is_none_or(|path| path.exists()) {
+    if !cfg.dry_run && review_due && report.as_ref().is_none_or(|path| path.exists()) {
         report = Some(cfg.state_dir.join(format!("revision-{now}.txt")));
     }
 
@@ -202,7 +275,8 @@ pub fn run(
     };
     // Saved before the review so that an interruption does not repeat the notice.
     if let Err(e) = save(reviewed) {
-        return Err(match state_error { Some(cause) => format!("{cause}; {e}"), None => e });
+        let errors: Vec<String> = [state_error, send_error, Some(e)].into_iter().flatten().collect();
+        return Err(errors.join("; "));
     }
 
     let mut review_error = None;
@@ -222,10 +296,11 @@ pub fn run(
     {
         eprintln!("bb-disco: {e}");
     }
-    match state_error.or(send_error).or(review_error) {
-        Some(e) => Err(e),
-        None => Ok(Outcome { level, notice, report, future_samples }),
+    let errors: Vec<String> = [state_error, send_error, review_error].into_iter().flatten().collect();
+    if !errors.is_empty() {
+        return Err(errors.join("; "));
     }
+    Ok(Outcome { level, notice, report, future_samples })
 }
 
 /// Posts to the shared ntfy channel. The address travels on curl's stdin: never in argv, output or errors.
@@ -309,7 +384,7 @@ fn main() -> ExitCode {
             if let Some(notice) = outcome.notice.filter(|_| !dry_run) {
                 println!("notice sent: {notice}");
             }
-            if let Some(report) = outcome.report {
+            if let Some(report) = outcome.report.filter(|_| !dry_run) {
                 println!("report={}", report.display());
             }
             ExitCode::SUCCESS

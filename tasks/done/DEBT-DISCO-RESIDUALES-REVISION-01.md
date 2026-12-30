@@ -3,7 +3,7 @@ id: DEBT-DISCO-RESIDUALES-REVISION-01
 kind: debt
 domain: DISCO
 title: "Casos borde del vigilante de disco que dejó la revisión independiente"
-status: open
+status: closed
 severity: P2
 origin: measured
 satd_family: UNCLASSIFIED_DEBT
@@ -24,3 +24,7 @@ La revisión aprobó `f0187c82` sin hallazgos bloqueantes y dejó estos casos. S
 7. `rust/disco/review.rs:27` sigue un enlace llamado `CACHEDIR.TAG` al consultar su tipo.
 
 Al trabajar esta ficha, decidir también dos comportamientos: cruzar 85 % con la alarma por días ya activa no envía aviso propio, y el `close_check` de `FEATURE-VIGILANTE-DISCO-RUST-01-ACTIVAR-01` no exige aviso si sólo está activa la alarma por días. El reloj anterior a 1970 tampoco se ha ejercitado.
+
+## Evidencia de cierre (2026-12-30)
+
+- `CARGO_BUILD_JOBS=4 cargo test --locked --test disco_vigilante`: `test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.48s` (incluye las 7 pruebas del `close_check`).

@@ -328,7 +328,15 @@ fn state_report_cannot_escape_state_directory() {
     let cfg = config(&scratch);
     fs::create_dir_all(&cfg.state_dir).unwrap();
     let outside = scratch.0.join("outside");
-    let state = serde_json::json!({"esquema":"bb-estado-disco/2", "report":outside});
+    let state = serde_json::json!({
+        "esquema": "bb-estado-disco/2",
+        "capacity_level": 0,
+        "days_alarm": false,
+        "level": 0,
+        "reviewed_level": 0,
+        "samples": [],
+        "report": outside
+    });
     fs::write(cfg.state_dir.join("estado_disco.json"), state.to_string()).unwrap();
     step(&cfg, tenths(900), 21, &mut Vec::new());
     assert!(!outside.exists());
@@ -498,4 +506,139 @@ fn attrib_rotates_jsonl_when_exceeding_max_log_bytes() {
     }
     assert!(state_dir.join("crecimiento_disco.jsonl").is_file());
     assert!(state_dir.join("crecimiento_disco.jsonl.1").is_file());
+}
+
+#[test]
+fn non_utf8_state_dir_is_rejected_before_notice() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    let scratch = Scratch::new();
+    let mut cfg = config(&scratch);
+    cfg.state_dir = scratch.0.join(OsStr::from_bytes(b"state-\xff"));
+    let mut sent = false;
+    let err = run(&cfg, tenths(900), 1, &mut |_| {
+        sent = true;
+        Ok(())
+    })
+    .err()
+    .unwrap();
+    assert!(!sent, "notice must not be sent when state_dir is non-UTF-8");
+    assert!(err.contains("UTF-8"), "{err}");
+}
+
+#[test]
+fn malformed_state_field_is_reported() {
+    for state in [
+        serde_json::json!({"esquema": "bb-estado-disco/2"}),
+        serde_json::json!({
+            "esquema": "bb-estado-disco/2",
+            "capacity_level": "bad",
+            "days_alarm": false,
+            "level": 0,
+            "reviewed_level": 0,
+            "samples": []
+        }),
+    ] {
+        let scratch = Scratch::new();
+        let cfg = config(&scratch);
+        fs::create_dir_all(&cfg.state_dir).unwrap();
+        fs::write(cfg.state_dir.join("estado_disco.json"), state.to_string()).unwrap();
+        let mut sent = Vec::new();
+        let err = run(&cfg, tenths(900), 1, &mut |m| {
+            sent.push(m.to_string());
+            Ok(())
+        })
+        .err()
+        .unwrap();
+        assert!(err.contains("malformed"), "{err}");
+        assert_eq!(sent.len(), 1);
+        // Replaced with valid state on the first run, so the next run succeeds silently.
+        step(&cfg, tenths(900), 2, &mut sent);
+        assert_eq!(sent.len(), 1);
+    }
+}
+
+#[test]
+fn only_own_temporary_is_removed() {
+    let main = include_str!("../rust/disco/main.rs");
+    assert_eq!(main.matches("remove_file").count(), 1);
+
+    let scratch = Scratch::new();
+    let cfg = config(&scratch);
+    fs::create_dir_all(cfg.state_dir.join("estado_disco.json")).unwrap();
+    fs::write(cfg.state_dir.join(".tmp-foreign"), b"keep").unwrap();
+    fs::write(cfg.state_dir.join("keep.txt"), b"keep").unwrap();
+    assert!(run(&cfg, tenths(500), 1, &mut |_| Ok(())).is_err());
+    assert!(cfg.state_dir.join(".tmp-foreign").is_file());
+    assert!(cfg.state_dir.join("keep.txt").is_file());
+}
+
+#[test]
+fn state_and_send_errors_are_both_reported() {
+    let scratch = Scratch::new();
+    let cfg = config(&scratch);
+    fs::create_dir_all(&cfg.state_dir).unwrap();
+    fs::write(cfg.state_dir.join("estado_disco.json"), "{").unwrap();
+    let err = run(&cfg, tenths(900), 1, &mut |_| Err("down".into())).err().unwrap();
+    assert!(err.contains("corrupt"), "{err}");
+    assert!(err.contains("notice not delivered: down"), "{err}");
+}
+
+#[test]
+fn orphan_temporaries_are_cleaned() {
+    let scratch = Scratch::new();
+    let cfg = config(&scratch);
+    fs::create_dir_all(&cfg.state_dir).unwrap();
+    let orphan = cfg.state_dir.join(".tmp-999999-123456");
+    let foreign = cfg.state_dir.join(".tmp-foreign");
+    let keep = cfg.state_dir.join("keep.txt");
+    let link = cfg.state_dir.join(".tmp-888888-123456");
+    fs::write(&orphan, b"orphan").unwrap();
+    fs::write(&foreign, b"foreign").unwrap();
+    fs::write(&keep, b"keep").unwrap();
+    symlink(&keep, &link).unwrap();
+
+    step(&cfg, tenths(500), 1, &mut Vec::new());
+    assert!(!orphan.exists());
+    assert!(foreign.is_file());
+    assert!(keep.is_file());
+    assert!(fs::symlink_metadata(&link).is_ok_and(|m| m.file_type().is_symlink()));
+}
+
+#[test]
+fn dry_run_does_not_announce_a_report() {
+    let scratch = Scratch::new();
+    let mut cfg = config(&scratch);
+    cfg.dry_run = true;
+    let mut sent = Vec::new();
+    let outcome = run(&cfg, tenths(900), 1, &mut |m| {
+        sent.push(m.to_string());
+        Ok(())
+    })
+    .unwrap();
+    assert!(outcome.report.is_none(), "{:?}", outcome.report);
+    assert_eq!(sent.len(), 1);
+    assert!(!sent[0].contains("revision-1.txt"), "{}", sent[0]);
+    assert!(!sent[0].contains("informe"), "{}", sent[0]);
+}
+
+#[test]
+fn cachedir_tag_symlink_is_not_followed() {
+    let scratch = Scratch::new();
+    let cfg = config(&scratch);
+    let outside = scratch.0.join("outside");
+    fs::create_dir_all(&outside).unwrap();
+    let outside_tag = outside.join("tag");
+    fs::write(&outside_tag, b"Signature: 8a477f597d28d172789f06886806bc55").unwrap();
+
+    let not_cache = cfg.root.join("not_cache");
+    fs::create_dir_all(&not_cache).unwrap();
+    fs::write(not_cache.join("data"), vec![1u8; 1 << 20]).unwrap();
+    symlink(&outside_tag, not_cache.join("CACHEDIR.TAG")).unwrap();
+
+    step(&cfg, tenths(900), 50, &mut Vec::new());
+    let report = fs::read_to_string(cfg.state_dir.join("revision-50.txt")).unwrap();
+    let entry = row(&report, "tree/not_cache");
+    assert_eq!(entry[2], "requiere decisión");
 }
