@@ -75,6 +75,24 @@ def test_escritura_atomica_preserves_previous_bytes_on_write_failure(tmp_path):
     assert destination.stat().st_mode & 0o777 == 0o640
 
 
+def test_escritura_atomica_negative_control_direct_printf_truncates(tmp_path):
+    destination = tmp_path / "direct_printf.jsonl"
+    original = b'{"old":true}\n'
+    destination.write_bytes(original)
+    payload = '{"new":"' + "x" * 8192 + '"}'
+    result = subprocess.run(
+        ["bash", "-c", 'ulimit -f 1\nprintf "%s\\n" "$2" >> "$1"', "test", str(destination), payload],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+    assert result.returncode != 0
+    corrupted = destination.read_bytes()
+    assert corrupted != original
+    assert corrupted.startswith(original)
+    assert not corrupted.endswith(b"\n")
+
+
 def test_escritura_atomica_serializes_writers_and_rejects_incomplete_file(tmp_path):
     source = BB.read_text(encoding="utf-8")
     start = source.index("_atomic_sample_append_locked() (")
