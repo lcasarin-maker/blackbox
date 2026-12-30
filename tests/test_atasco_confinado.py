@@ -129,6 +129,14 @@ def test_orca_slice_pressure_is_reported(bbu, tmp_path, monkeypatch):
     assert presiones == {"app": 0.0, "docker": 0.0, "system": 0.0, "llmlocal": 0.0, "orca": 25.0}
     assert bbu.clasifica_atasco(presiones) == "general"
 
+    # (a2) high app pressure + high Orca pressure must classify as "general", never false "confinado"
+    (cg / "user.slice" / "user-1000.slice" / "user@1000.service" / "app.slice" / "memory.pressure").write_text(
+        presion(50.0), encoding="ascii"
+    )
+    presiones_app_y_orca = bbu.presiones_slices()
+    assert presiones_app_y_orca == {"app": 50.0, "docker": 0.0, "system": 0.0, "llmlocal": 0.0, "orca": 25.0}
+    assert bbu.clasifica_atasco(presiones_app_y_orca) == "general"
+
     # (b) unreadable Orca slice reports missing (None) and classifies as sin_dato
     (orca_solo / "memory.pressure").unlink()
     presiones_sin_dato = bbu.presiones_slices()

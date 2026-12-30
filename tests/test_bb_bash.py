@@ -1453,16 +1453,24 @@ def test_sin_memory_peak_en_el_kernel_se_escribe_null_y_no_cero(datos, tmp_path)
 
 def test_la_muestra_guarda_la_memoria_y_presion_del_slice_de_orca(datos, tmp_path):
     env = _cg_slices(tmp_path)
-    orca = Path(env["BB_CGROUP_ROOT"]) / "user.slice" / f"user-{os.getuid()}.slice" / f"user@{os.getuid()}.service" / "orca_ptys_orca_daemon_99.slice"
+    user_svc = Path(env["BB_CGROUP_ROOT"]) / "user.slice" / f"user-{os.getuid()}.slice" / f"user@{os.getuid()}.service"
+    orca = user_svc / "orca_ptys_orca_daemon_99.slice"
     orca.mkdir(parents=True)
     (orca / "memory.current").write_text(str(2048 * 1024), encoding="ascii")
     (orca / "memory.pressure").write_text("some avg10=1.00 avg60=0.00 avg300=0.00 total=0\nfull avg10=12.50 avg60=0.00 avg300=0.00 total=0\n", encoding="ascii")
+    # Negative controls: missing memory.current is skipped cleanly; missing memory.pressure emits null
+    (user_svc / "orca_ptys_orca_daemon_bad.slice").mkdir()
+    orca_nopressure = user_svc / "orca_ptys_orca_daemon_nopressure.slice"
+    orca_nopressure.mkdir()
+    (orca_nopressure / "memory.current").write_text(str(512 * 1024), encoding="ascii")
     correr(["sample"], datos, env)
     s = _slices_de_la_muestra(datos)
-    orca_entry = next(x for x in s if x["slice"] == "orca")
-    assert orca_entry["cur_kb"] == 2048
-    assert orca_entry["unit"] == "orca_ptys_orca_daemon_99.slice"
-    assert orca_entry["pressure"]["full_avg10"] == 12.5
+    orca_entries = {x["unit"]: x for x in s if x["slice"] == "orca"}
+    assert set(orca_entries) == {"orca_ptys_orca_daemon_99.slice", "orca_ptys_orca_daemon_nopressure.slice"}
+    assert orca_entries["orca_ptys_orca_daemon_99.slice"]["cur_kb"] == 2048
+    assert orca_entries["orca_ptys_orca_daemon_99.slice"]["pressure"]["full_avg10"] == 12.5
+    assert orca_entries["orca_ptys_orca_daemon_nopressure.slice"]["cur_kb"] == 512
+    assert orca_entries["orca_ptys_orca_daemon_nopressure.slice"]["pressure"] is None
 
 
 # =====================================================================
