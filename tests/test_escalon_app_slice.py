@@ -323,7 +323,7 @@ def _proc_falso(raiz: Path, pid: int, comm: str, rss_paginas: int, uid: int = 10
     (d / "status").write_text(f"Name:\t{comm}\nUid:\t{uid}\t{uid}\t{uid}\t{uid}\n", encoding="ascii")
 
 
-def test_lee_candidatos_de_los_scopes_claude_y_declara_proc_ciego(bbu, tmp_path, monkeypatch):
+def test_lee_candidatos_de_app_slice_y_declara_proc_ciego(bbu, tmp_path, monkeypatch):
     monkeypatch.setattr(bbu, "CGROUP_ROOT", tmp_path / "cg")
     monkeypatch.setattr(bbu, "PROC_ROOT", tmp_path / "proc")
     app = _arbol_cgroup(tmp_path / "cg")
@@ -333,12 +333,18 @@ def test_lee_candidatos_de_los_scopes_claude_y_declara_proc_ciego(bbu, tmp_path,
     otro = app / "app-gnome-org.gnome.Terminal.scope"
     otro.mkdir()
     (otro / "cgroup.procs").write_text("30\n", encoding="ascii")
+    docker = tmp_path / "cg" / "docker.slice"
+    docker.mkdir()
+    (docker / "cgroup.procs").write_text("40\n", encoding="ascii")
     _proc_falso(tmp_path / "proc", 10, "claude", 1000)
     _proc_falso(tmp_path / "proc", 20, "python3", 5000)
     _proc_falso(tmp_path / "proc", 30, "python3", 9000)
+    _proc_falso(tmp_path / "proc", 40, "vllm", 25000)
     cands = bbu.leer_candidatos(bbu.leer_slices_app())
-    assert sorted(p.pid for p in cands) == [10, 20], "el terminal no es un scope Claude"
-    assert all(p.scope == "app-com.anthropic.Claude-1.scope" for p in cands)
+    assert sorted(p.pid for p in cands) == [10, 20, 30], "all app.slice scopes are read; docker.slice is excluded"
+    scopes = {p.pid: p.scope for p in cands}
+    assert scopes[10] == "app-com.anthropic.Claude-1.scope"
+    assert scopes[30] == "app-gnome-org.gnome.Terminal.scope"
     shutil.rmtree(tmp_path / "proc")
     assert bbu.leer_candidatos(bbu.leer_slices_app()) is None, "pids sin /proc legible es ceguera, no vacio"
 

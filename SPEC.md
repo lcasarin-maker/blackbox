@@ -382,7 +382,6 @@ disco.
 | `~/.config/systemd/user/app-gnome-.scope.d/99-blackbox-escritorio.conf` | nivel 6: **la ventana** donde se escribe. Prefijo truncado: alcanza al scope lleve el pid que lleve. |
 | `~/.config/systemd/user/snap.antigravity.antigravity-.scope.d/99-blackbox-escritorio.conf` | nivel 7: el editor del episodio del 2026-09-25. Prefijo **derivado del journal**, no verificado sobre unit viva. |
 | `/usr/local/bin/nvrm-watch.sh` | su cuerpo. Estaba en /usr/local/bin sin versionar en ningun sitio. |
-| `~/.config/systemd/user/ai-gpu-telemetry.service` | telemetria de GPU que `bb scan` LEE en vez de duplicar. |
 | `~/.config/systemd/user/ai-memory-monitor.service` | monitor de memoria cada 5 min que `bb scan` lee. |
 | `~/.config/systemd/user/ai-memory-monitor.timer` | su cadencia. |
 | `~/.config/systemd/user/ai-llmlocal.service` | corre `main.py` del gateway y levanta el contenedor `llmlocal`; sustituye a la unidad retirada del servidor local. |

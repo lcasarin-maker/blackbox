@@ -314,9 +314,9 @@ def log_recovery(psi: float, bajas: int, sostenido: int) -> None:
 ESCALON_SOSTENIDO_S = 60.0
 ESCALON_FRACCION_SLICE = 0.90
 ESCALON_ENFRIAMIENTO_S = PSI_ACT_SOSTENIDO_S
-# El mismo patron que `claude_scopes_mem` de bin/bb: cubre app-com.* y
-# app-gnome-com.* (los dos existen en esta maquina, medido el 2026-10-12).
-ESCALON_SCOPE_GLOB = "app*com.anthropic.Claude-*.scope"
+# All scopes and units inside app.slice are candidates (not just Claude scopes),
+# while PROTEGIDOS protects the session, desktop, docker/vLLM, and bb pieces.
+ESCALON_SLICE_NAME = "app.slice"
 # `comm` que nunca se matan aunque sean los mayores. El kernel trunca comm a 15
 # caracteres. Que esten dentro del scope ya es requisito; esta lista protege lo
 # que vive DENTRO de el y no es el trabajo desbocado: la propia sesion (claude,
@@ -467,7 +467,7 @@ def protegido(p: Proc, propio_pid: int) -> str | None:
     if comm_protegido(p.comm):
         return f"comm '{p.comm}' protegido"
     if p.scope is None:
-        return "fuera de los scopes app*com.anthropic.Claude-*.scope"
+        return "fuera de app.slice"
     return None
 
 
@@ -505,7 +505,7 @@ def decidir_escalon(m: MuestraEscalon, e: EstadoEscalon) -> Decision:
     elegibles = [p for p in m.candidatos
                  if p.slice_ruta in rutas and protegido(p, m.propio_pid) is None]
     if not elegibles:
-        return Decision("nada", True, f"solo procesos protegidos en los scopes Claude "
+        return Decision("nada", True, f"solo procesos protegidos en app.slice "
                         f"({len(m.candidatos)} vistos)", estado, slice=lleno)
     objetivo = max(elegibles, key=lambda p: (p.rss_kb, -p.pid))
     lleno = next(s for s in llenos if s.ruta == objetivo.slice_ruta)
@@ -526,8 +526,8 @@ def matar_en_grupo(objetivo: Proc, miembros: tuple[Proc, ...] | None,
               for p in miembros if protegido(p, propio_pid)]
     if ajenos:
         return False, f"el grupo {objetivo.pgid} incluye {', '.join(ajenos)}: solo el pid"
-    return True, (f"grupo {objetivo.pgid}: {len(miembros)} procesos, todos en scopes "
-                  f"Claude y ninguno protegido")
+    return True, (f"grupo {objetivo.pgid}: {len(miembros)} procesos, todos en app.slice "
+                  f"y ninguno protegido")
 
 
 # ---------------------------------------------- lectura (efectos, sin decidir)
@@ -565,18 +565,31 @@ def _leer_proc(pid: int, scope: str | None, slice_ruta: str | None) -> Proc | No
 
 
 def leer_candidatos(slices: tuple[SliceApp, ...]) -> tuple[Proc, ...] | None:
-    """Procesos de los scopes Claude de cada slice. None si un cgroup.procs no se
-    lee, o si habia pids y no se leyo NINGUNO (eso es /proc ciego, no vacio)."""
+    """Read all processes inside each app.slice (all child scopes/units plus direct pids).
+    Returns None if any cgroup.procs is unreadable, or if pids were seen and none could be read."""
     out, pids_vistos = [], 0
     for s in slices:
-        for scope in sorted(Path(s.ruta).glob(ESCALON_SCOPE_GLOB)):
-            for carpeta, _subs, _fich in os.walk(scope):
+        slice_path = Path(s.ruta)
+        direct_procs = slice_path / "cgroup.procs"
+        if direct_procs.exists():
+            try:
+                pids = direct_procs.read_text(encoding="ascii").split()
+            except OSError:
+                return None
+            pids_vistos += len(pids)
+            out.extend(p for p in (_leer_proc(int(x), slice_path.name, s.ruta) for x in pids) if p)
+        try:
+            children = sorted(p for p in slice_path.iterdir() if p.is_dir())
+        except OSError:
+            return None
+        for child in children:
+            for carpeta, _subs, _fich in os.walk(child):
                 try:
                     pids = (Path(carpeta) / "cgroup.procs").read_text(encoding="ascii").split()
                 except OSError:
                     return None
                 pids_vistos += len(pids)
-                out.extend(p for p in (_leer_proc(int(x), scope.name, s.ruta) for x in pids) if p)
+                out.extend(p for p in (_leer_proc(int(x), child.name, s.ruta) for x in pids) if p)
     return None if pids_vistos and not out else tuple(out)
 
 
@@ -588,8 +601,9 @@ def _scope_de(pid: int) -> tuple[str | None, str | None]:
     ruta = next((linea[3:] for linea in texto.splitlines() if linea.startswith("0::")), "")
     partes = ruta.strip("/").split("/")
     for i, parte in enumerate(partes):
-        if fnmatch.fnmatch(parte, ESCALON_SCOPE_GLOB):
-            return parte, str(CGROUP_ROOT.joinpath(*partes[:i]))
+        if parte == ESCALON_SLICE_NAME:
+            scope = partes[i + 1] if i + 1 < len(partes) else ESCALON_SLICE_NAME
+            return scope, str(CGROUP_ROOT.joinpath(*partes[:i + 1]))
     return None, None
 
 
