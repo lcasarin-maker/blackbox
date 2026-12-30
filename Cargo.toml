@@ -11,6 +11,10 @@ path = "rust/captura/main.rs"
 name = "bb-disco"
 path = "rust/disco/main.rs"
 
+[[bin]]
+name = "bb-usable"
+path = "rust/usable/main.rs"
+
 [dependencies]
 libc = "=0.2.191"
 serde_json = "=1.0.149"

@@ -34,7 +34,9 @@ impl Input {
             "pressures": {
                 "app": self.pressures.app,
                 "docker": self.pressures.docker,
-                "system": self.pressures.system
+                "system": self.pressures.system,
+                "llmlocal": self.pressures.llmlocal,
+                "orca": self.pressures.orca
             }
         })
     }
@@ -49,6 +51,8 @@ fn sample(psi: Option<f64>) -> Input {
             app: Some(50.0),
             docker: Some(2.0),
             system: Some(0.0),
+            llmlocal: Some(0.0),
+            orca: Some(0.0),
         },
     }
 }
@@ -109,6 +113,8 @@ fn scenario(name: &str) -> Vec<Input> {
                 app: Some(50.0),
                 docker: Some(0.0),
                 system: Some(0.0),
+                llmlocal: Some(0.0),
+                orca: Some(0.0),
             };
         }
     } else if name == "confinado_habria_acariciado" {
@@ -118,6 +124,8 @@ fn scenario(name: &str) -> Vec<Input> {
                 app: Some(50.0),
                 docker: Some(0.0),
                 system: Some(0.0),
+                llmlocal: Some(0.0),
+                orca: Some(0.0),
             };
         }
     }
@@ -488,6 +496,8 @@ fn confinement_transition_checks() {
             app: Some(50.0),
             docker: Some(0.0),
             system: Some(0.0),
+            llmlocal: Some(0.0),
+            orca: Some(0.0),
         }),
         ConfinementClass::Confined
     );
@@ -496,6 +506,8 @@ fn confinement_transition_checks() {
             app: Some(50.0),
             docker: Some(2.0),
             system: Some(0.0),
+            llmlocal: Some(0.0),
+            orca: Some(0.0),
         }),
         ConfinementClass::General
     );
@@ -504,6 +516,8 @@ fn confinement_transition_checks() {
             app: None,
             docker: Some(0.0),
             system: Some(0.0),
+            llmlocal: Some(0.0),
+            orca: Some(0.0),
         }),
         ConfinementClass::Unknown
     );
@@ -575,6 +589,8 @@ print(json.dumps(rows, separators=(',', ':')))
                 app: Some(50.0),
                 docker: Some(0.0),
                 system: Some(0.0),
+                llmlocal: Some(0.0),
+                orca: Some(0.0),
             },
         ),
         (
@@ -583,6 +599,8 @@ print(json.dumps(rows, separators=(',', ':')))
                 app: Some(50.0),
                 docker: Some(2.0),
                 system: Some(0.0),
+                llmlocal: Some(0.0),
+                orca: Some(0.0),
             },
         ),
         (
@@ -591,6 +609,8 @@ print(json.dumps(rows, separators=(',', ':')))
                 app: None,
                 docker: Some(0.0),
                 system: Some(0.0),
+                llmlocal: Some(0.0),
+                orca: Some(0.0),
             },
         ),
     ];
@@ -640,11 +660,15 @@ fn compare_transition_path() {
         app: Some(50.0),
         docker: Some(2.0),
         system: Some(0.0),
+        llmlocal: Some(0.0),
+        orca: Some(0.0),
     };
     let confined = SlicePressures {
         app: Some(50.0),
         docker: Some(0.0),
         system: Some(0.0),
+        llmlocal: Some(0.0),
+        orca: Some(0.0),
     };
     let mut inputs = vec![
         Input {
@@ -1350,4 +1374,358 @@ subprocess.run(['/tmp/systemctl-witness', 'set-property', 'bb-rust-paridad-synth
         .output()
         .unwrap_or_else(|error| instrument_failure(&format!("Python stdlib: {error}")));
     assert_output_success(&output, "testigo adverso sintético");
+}
+
+fn write_synthetic_proc(
+    proc_root: &Path,
+    pid: i32,
+    pgid: i32,
+    comm: &str,
+    uid: u32,
+    rss_pages: u64,
+    starttime: u64,
+    cgroup_rel: &str,
+) {
+    let dir = proc_root.join(pid.to_string());
+    fs::create_dir_all(&dir).expect("synthetic proc dir");
+    // /proc/<pid>/stat: pid (comm) S ppid pgrp ... field[19]=starttime field[21]=rss (0-indexed after ") ")
+    let mut fields = vec!["0"; 24];
+    fields[0] = "S";
+    let ppid_s = "1";
+    let pgid_s = pgid.to_string();
+    let start_s = starttime.to_string();
+    let rss_s = rss_pages.to_string();
+    fields[1] = ppid_s;
+    fields[2] = &pgid_s;
+    fields[19] = &start_s;
+    fields[21] = &rss_s;
+    let stat_line = format!("{pid} ({comm}) {}\n", fields.join(" "));
+    fs::write(dir.join("stat"), stat_line).expect("synthetic stat");
+    fs::write(dir.join("status"), format!("Name:\t{comm}\nUid:\t{uid}\t{uid}\t{uid}\t{uid}\n"))
+        .expect("synthetic status");
+    fs::write(dir.join("cgroup"), format!("0::{cgroup_rel}\n")).expect("synthetic cgroup");
+}
+
+#[test]
+fn escalon_kills_unprotected_non_claude_scope_and_rejects_protected_or_docker() {
+    use usable::escalon::{
+        DecisionAccion, EstadoEscalon, MuestraEscalon, Proc, ProtectedList, decidir_escalon,
+        ejecutar_muerte, leer_candidatos, leer_slices_app, matar_en_grupo, paso_escalon,
+        protegido,
+    };
+
+    let base = std::env::temp_dir().join(format!(
+        "bb-usable-escalon-test-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("time")
+            .as_nanos()
+    ));
+    let cgroup_root = base.join("cgroup");
+    let proc_root = base.join("proc");
+    let data_dir = base.join("data");
+    let app_slice = cgroup_root.join("user.slice/user-1000.slice/user@1000.service/app.slice");
+    let runaway_scope = app_slice.join("runaway-pytest.scope");
+    let nested_unit = runaway_scope.join("worker.slice");
+    let claude_scope = app_slice.join("app-com.anthropic.Claude-1.scope");
+    let docker_slice = cgroup_root.join("docker.slice");
+
+    fs::create_dir_all(&nested_unit).expect("nested_unit");
+    fs::create_dir_all(&claude_scope).expect("claude_scope");
+    fs::create_dir_all(&docker_slice).expect("docker_slice");
+    fs::create_dir_all(&data_dir).expect("data_dir");
+
+    fs::write(app_slice.join("memory.current"), "950000000\n").expect("memory.current");
+    fs::write(app_slice.join("memory.max"), "1000000000\n").expect("memory.max");
+    fs::write(app_slice.join("cgroup.procs"), "").expect("app cgroup.procs");
+    fs::write(runaway_scope.join("cgroup.procs"), "2001\n").expect("runaway cgroup.procs");
+    fs::write(nested_unit.join("cgroup.procs"), "2002\n").expect("nested cgroup.procs");
+    fs::write(claude_scope.join("cgroup.procs"), "2003\n").expect("claude cgroup.procs");
+
+    // pid 2001: unprotected python3 in non-Claude scope (2000 pages)
+    write_synthetic_proc(
+        &proc_root,
+        2001,
+        2001,
+        "python3",
+        1000,
+        2000,
+        12345,
+        "/user.slice/user-1000.slice/user@1000.service/app.slice/runaway-pytest.scope",
+    );
+    // pid 2002: larger unprotected pytest in nested unit under non-Claude scope (5000 pages)
+    write_synthetic_proc(
+        &proc_root,
+        2002,
+        2001,
+        "pytest",
+        1000,
+        5000,
+        12346,
+        "/user.slice/user-1000.slice/user@1000.service/app.slice/runaway-pytest.scope/worker.slice",
+    );
+    // pid 2003: protected claude-cli in Claude scope with even larger RSS (9000 pages)
+    write_synthetic_proc(
+        &proc_root,
+        2003,
+        2003,
+        "claude-cli",
+        1000,
+        9000,
+        12347,
+        "/user.slice/user-1000.slice/user@1000.service/app.slice/app-com.anthropic.Claude-1.scope",
+    );
+    // pid 2004: docker.slice process outside app.slice (scope=None)
+    write_synthetic_proc(&proc_root, 2004, 2004, "python3", 1000, 99000, 12348, "/docker.slice");
+
+    let protected_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/procesos_protegidos.json");
+    let protected = ProtectedList::load(&protected_path);
+    assert!(protected.is_protected("claude-cli"));
+    assert!(protected.is_protected("dockerd"));
+    assert!(!protected.is_protected("pytest"));
+
+    // Fallback check when path is missing
+    let fallback = ProtectedList::load(&base.join("missing.json"));
+    assert!(fallback.is_protected("claude-cli"));
+    assert!(fallback.origin_line.contains("embedded fallback"));
+
+    let slices = leer_slices_app(&cgroup_root).expect("app.slice readable");
+    assert_eq!(slices.len(), 1);
+    let candidatos = leer_candidatos(&slices, &proc_root).expect("candidates readable");
+    assert_eq!(candidatos.len(), 3);
+
+    // Negative: docker.slice process (scope=None) and protected claude-cli are rejected
+    let docker_proc = Proc {
+        pid: 2004,
+        pgid: 2004,
+        comm: "python3".to_owned(),
+        uid: 1000,
+        rss_kb: 400_000,
+        inicio: 12348,
+        scope: None,
+        slice_ruta: Some(docker_slice.to_string_lossy().into_owned()),
+    };
+    assert!(protegido(&docker_proc, 9999, &protected).is_some());
+    let claude_proc = candidatos.iter().find(|p| p.pid == 2003).expect("2003");
+    assert!(protegido(claude_proc, 9999, &protected).is_some());
+
+    // Positive: non-Claude scope runaway (2002) is chosen after 60s sustained PSI
+    let mut state = EstadoEscalon::default();
+    let d1 = decidir_escalon(
+        &MuestraEscalon {
+            ahora: 100.0,
+            psi: Some(15.0),
+            slices: Some(&slices),
+            candidatos: Some(&candidatos),
+            propio_pid: 9999,
+            propio_pgid: 9999,
+        },
+        state,
+        &protected,
+    );
+    assert_eq!(d1.accion, DecisionAccion::Nada);
+    state = d1.estado;
+
+    let d2 = decidir_escalon(
+        &MuestraEscalon {
+            ahora: 160.0,
+            psi: Some(15.0),
+            slices: Some(&slices),
+            candidatos: Some(&candidatos),
+            propio_pid: 9999,
+            propio_pgid: 9999,
+        },
+        state,
+        &protected,
+    );
+    assert_eq!(d2.accion, DecisionAccion::Matar);
+    let target = d2.objetivo.expect("target selected");
+    assert_eq!(target.pid, 2002);
+    assert_eq!(target.scope.as_deref(), Some("runaway-pytest.scope"));
+
+    // Cooldown: within 300s blocks another kill; at +300s allows again
+    let d_cool = decidir_escalon(
+        &MuestraEscalon {
+            ahora: 400.0,
+            psi: Some(15.0),
+            slices: Some(&slices),
+            candidatos: Some(&candidatos),
+            propio_pid: 9999,
+            propio_pgid: 9999,
+        },
+        d2.estado,
+        &protected,
+    );
+    assert_eq!(d_cool.accion, DecisionAccion::Nada);
+    assert!(d_cool.condicion);
+
+    // Group kill: allowed when all members unprotected, rejected if a protected member is in group
+    let unprotected_group: Vec<_> = candidatos
+        .iter()
+        .filter(|p| p.pgid == target.pgid)
+        .cloned()
+        .collect();
+    assert_eq!(unprotected_group.len(), 2);
+    let (group_ok, _) =
+        matar_en_grupo(&target, Some(&unprotected_group), 9999, 9999, &protected);
+    assert!(group_ok);
+    let (group_blocked, _) = matar_en_grupo(&target, Some(&candidatos), 9999, 9999, &protected);
+    assert!(!group_blocked);
+
+    // starttime identity check: if inicio changed in /proc, ejecutar_muerte refuses to kill
+    let mut stale_target = target.clone();
+    stale_target.inicio = 999_999;
+    let effect = ejecutar_muerte(&proc_root, &stale_target, false);
+    assert!(effect.contains("pid identity changed"), "got: {effect}");
+
+    // paso_escalon logs escalon/<day>.jsonl even on non-kill step
+    let _ = paso_escalon(
+        Some(15.0),
+        EstadoEscalon::default(),
+        100.0,
+        &protected,
+        &cgroup_root,
+        &proc_root,
+        &data_dir,
+    );
+    let escalon_dir = data_dir.join("escalon");
+    let logs: Vec<_> = fs::read_dir(&escalon_dir)
+        .expect("escalon log dir")
+        .filter_map(|e| e.ok())
+        .collect();
+    assert_eq!(logs.len(), 1);
+    let log_content = fs::read_to_string(logs[0].path()).expect("jsonl");
+    assert!(log_content.contains("\"accion\":\"nada\""));
+
+    let _ = fs::remove_dir_all(&base);
+}
+
+#[test]
+fn confinado_blocks_false_confined_on_orca_and_llmlocal_and_handles_unreadable() {
+    use usable::confinado::read_slice_pressures;
+
+    // orca > 1.0 blocks Confined -> General
+    assert_eq!(
+        classify_pressures(SlicePressures {
+            app: Some(50.0),
+            docker: Some(0.0),
+            system: Some(0.0),
+            llmlocal: Some(0.0),
+            orca: Some(2.5),
+        }),
+        ConfinementClass::General
+    );
+    // llmlocal > 1.0 blocks Confined -> General
+    assert_eq!(
+        classify_pressures(SlicePressures {
+            app: Some(50.0),
+            docker: Some(0.0),
+            system: Some(0.0),
+            llmlocal: Some(1.5),
+            orca: Some(0.0),
+        }),
+        ConfinementClass::General
+    );
+    // Unreadable orca or llmlocal -> Unknown -> Retain
+    for pressures in [
+        SlicePressures {
+            app: Some(50.0),
+            docker: Some(0.0),
+            system: Some(0.0),
+            llmlocal: Some(0.0),
+            orca: None,
+        },
+        SlicePressures {
+            app: Some(50.0),
+            docker: Some(0.0),
+            system: Some(0.0),
+            llmlocal: None,
+            orca: Some(0.0),
+        },
+    ] {
+        let class = classify_pressures(pressures);
+        assert_eq!(class, ConfinementClass::Unknown);
+        assert_eq!(
+            confinement_decision(ConfinementMode::Act, class, 1, 40),
+            ConfinementDecision::Retain
+        );
+    }
+
+    // Synthetic cgroup fs check for orca_ptys_orca_daemon_*.slice and bbllmlocal.slice
+    let base = std::env::temp_dir().join(format!(
+        "bb-usable-confinado-test-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("time")
+            .as_nanos()
+    ));
+    let svc = base.join("user.slice/user-1000.slice/user@1000.service");
+    let app = svc.join("app.slice");
+    let orca1 = svc.join("orca_ptys_orca_daemon_1.slice");
+    let orca2 = svc.join("orca_ptys_orca_daemon_2.slice");
+    let docker = base.join("docker.slice");
+    let system = base.join("system.slice");
+    let llmlocal = base.join("bbllmlocal.slice");
+    for d in [&app, &orca1, &orca2, &docker, &system, &llmlocal] {
+        fs::create_dir_all(d).expect("cgroup slice dir");
+    }
+    fs::write(app.join("memory.pressure"), "some avg10=0.00\nfull avg10=45.00 avg60=10.00\n").unwrap();
+    fs::write(docker.join("memory.pressure"), "full avg10=0.00\n").unwrap();
+    fs::write(system.join("memory.pressure"), "full avg10=0.00\n").unwrap();
+    fs::write(orca1.join("memory.pressure"), "full avg10=0.20\n").unwrap();
+    fs::write(orca2.join("memory.pressure"), "full avg10=3.40\n").unwrap();
+    fs::write(llmlocal.join("memory.pressure"), "full avg10=0.10\n").unwrap();
+
+    let read = read_slice_pressures(&base);
+    assert_eq!(read.app, Some(45.0));
+    assert_eq!(read.orca, Some(3.40));
+    assert_eq!(read.llmlocal, Some(0.10));
+    assert_eq!(classify_pressures(read), ConfinementClass::General);
+
+    // Unreadable orca slice -> None -> Unknown -> Retain
+    fs::remove_file(orca2.join("memory.pressure")).unwrap();
+    let read_unreadable = read_slice_pressures(&base);
+    assert_eq!(read_unreadable.orca, None);
+    assert_eq!(classify_pressures(read_unreadable), ConfinementClass::Unknown);
+
+    let _ = fs::remove_dir_all(&base);
+}
+
+#[test]
+fn streak_hysteresis_requires_two_consecutive_lows() {
+    let mut state = State::default();
+    let high = Sample {
+        psi_full_avg10: Some(25.0),
+        probe_seconds: 0.01,
+        confinement_mode: ConfinementMode::Off,
+        pressures: SlicePressures {
+            app: Some(25.0),
+            docker: Some(0.0),
+            system: Some(0.0),
+            llmlocal: Some(0.0),
+            orca: Some(0.0),
+        },
+    };
+    let low = Sample {
+        psi_full_avg10: Some(1.0),
+        ..high
+    };
+
+    for _ in 0..usable::PSI_ACT_SONDAS {
+        let r = step(&mut state, high);
+        assert_eq!(r.sustained_high > 0, true);
+    }
+    // Single low probe does NOT clear collapse streak and does NOT pet
+    let r_one_low = step(&mut state, low);
+    assert_eq!(r_one_low.outcome, Outcome::LowPsiRetainsStreak);
+    assert_eq!(r_one_low.sustained_high, usable::PSI_ACT_SONDAS);
+    assert_eq!(r_one_low.consecutive_lows, 1);
+    assert!(!r_one_low.simulated_watchdog_notification);
+
+    // Second consecutive low probe clears streak and pets
+    let r_two_lows = step(&mut state, low);
+    assert_eq!(r_two_lows.outcome, Outcome::Recovery);
+    assert_eq!(r_two_lows.sustained_high, 0);
+    assert_eq!(r_two_lows.consecutive_lows, 0);
+    assert!(r_two_lows.simulated_watchdog_notification);
 }
