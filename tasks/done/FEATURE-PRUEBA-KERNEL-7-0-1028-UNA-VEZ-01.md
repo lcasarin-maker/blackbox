@@ -3,7 +3,7 @@ id: FEATURE-PRUEBA-KERNEL-7-0-1028-UNA-VEZ-01
 kind: task
 domain: KERNEL
 title: "Probar una vez el kernel 7.0.0-1028 en el próximo reinicio, con regreso automático al 7.0.0-1025"
-status: open
+status: closed
 severity: P2
 origin: asserted
 created: 2026-12-26
