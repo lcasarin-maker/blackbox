@@ -1,17 +1,25 @@
-//! `bb-watch`: consolidated Blackbox GPU/UMA OOM guard and thermal monitor.
+//! `bb-watch`: consolidated Blackbox memory, GPU and process guards and thermal monitor.
 
 mod gpuoom;
+mod guardia_gpu;
+mod guardia_proceso;
+mod host;
+mod memavail;
+mod protected;
 mod thermal;
 
 use std::env;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 fn usage() {
     eprintln!(
         "usage:
   bb-watch gpuoom [--mode off|observar|actuar] [--meminfo PATH] [--psi PATH] [--protected PATH] [--switches PATH] [--log PATH] [--critical-pct N] [--daemon] [--json]
-  bb-watch thermal [--telemetry PATH] [--state PATH] [--thermal-root PATH] [--switches PATH] [--predictive-log PATH] [--warn-c N] [--crit-c N] [--once] [--daemon] [--recover] [--dry-run] [--json]"
+  bb-watch thermal [--telemetry PATH] [--state PATH] [--thermal-root PATH] [--switches PATH] [--predictive-log PATH] [--warn-c N] [--crit-c N] [--once] [--daemon] [--recover] [--dry-run] [--json]
+  bb-watch memavail
+  bb-watch guardia-gpu
+  bb-watch guardia-proceso"
     );
 }
 
@@ -126,6 +134,35 @@ fn parse_thermal(mut args: std::vec::IntoIter<String>) -> Result<i32, String> {
     Ok(thermal::run(&cfg))
 }
 
+/// The guard daemons take no arguments, so anything on the command line keeps them from starting.
+fn starts_daemon(args: &[String]) -> Result<bool, String> {
+    match args.first().map(String::as_str) {
+        None => Ok(true),
+        Some("-h" | "--help") => Ok(false),
+        Some(other) => Err(format!("unknown argument: {other}")),
+    }
+}
+
+fn run_guard(name: &str, args: &[String]) -> Result<i32, String> {
+    if !starts_daemon(args)? {
+        usage();
+        return Ok(0);
+    }
+    let protected = || protected::Protected::load(Path::new(protected::DEFAULT_PATH));
+    let host = host::Host::from_env();
+    match name {
+        "memavail" => {
+            let ranks = memavail::Ranks::load(Path::new(memavail::DEFAULT_RANKS_PATH));
+            memavail::run(memavail::Guard::new(host, protected(), ranks))
+        }
+        "guardia-gpu" => guardia_gpu::run(guardia_gpu::Guard::new(host)),
+        _ => {
+            let cfg = guardia_proceso::Config::from_env(|name| env::var_os(name))?;
+            guardia_proceso::run(cfg, host, protected())
+        }
+    }
+}
+
 fn main() -> ExitCode {
     let mut args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() {
@@ -136,6 +173,7 @@ fn main() -> ExitCode {
     let result = match sub.as_str() {
         "gpuoom" => parse_gpuoom(args.into_iter()),
         "thermal" => parse_thermal(args.into_iter()),
+        name @ ("memavail" | "guardia-gpu" | "guardia-proceso") => run_guard(name, &args),
         "-h" | "--help" => {
             usage();
             Ok(0)
@@ -196,6 +234,19 @@ mod tests {
             shmem_kib: 0,
             swap_kib: swap,
             gpu_kib: gpu,
+        }
+    }
+
+    // Never call `run_guard` here: a regression would start a real daemon from the test run.
+    #[test]
+    fn guard_daemons_start_only_without_arguments() {
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(super::starts_daemon(&args(&[])), Ok(true));
+        for help in [&["--help"][..], &["-h"], &["--help", "--daemon"]] {
+            assert_eq!(super::starts_daemon(&args(help)), Ok(false));
+        }
+        for unknown in [&["--daemon"][..], &["--once"], &["x", "--help"]] {
+            assert!(super::starts_daemon(&args(unknown)).is_err());
         }
     }
 

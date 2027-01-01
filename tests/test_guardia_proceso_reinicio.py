@@ -29,5 +29,5 @@ def test_unit_restart_policy_is_always():
 
 def test_unit_execstart_and_restartsec():
     content = UNIT_FILE.read_text(encoding="utf-8")
-    assert "ExecStart=%h/projects/blackbox/bin/bb-guardia-proceso" in content
+    assert "ExecStart=%h/.local/bin/bb-watch guardia-proceso" in content
     assert "RestartSec=" in content

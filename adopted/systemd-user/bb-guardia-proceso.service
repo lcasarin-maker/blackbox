@@ -1,6 +1,6 @@
 [Unit]
 Description=blackbox: frena a UN proceso individual antes de que tumbe la maquina
-Documentation=file:%h/projects/blackbox/bin/bb-guardia-proceso
+Documentation=file:%h/projects/blackbox/rust/watch/guardia_proceso.rs
 # Depende de que blackbox-sample.timer ya este escribiendo -- lee su stream,
 # no muestrea por su cuenta. Si ese timer no corre, este demonio no tiene
 # que leer y se queda esperando sin hacer nada (no es un fallo, es ceguera
@@ -9,7 +9,8 @@ After=blackbox-sample.timer
 
 [Service]
 Type=simple
-ExecStart=%h/projects/blackbox/bin/bb-guardia-proceso
+WorkingDirectory=%h/projects/blackbox
+ExecStart=%h/.local/bin/bb-watch guardia-proceso
 ExecStopPost=-%h/projects/blackbox/bin/bb-parada-diagnostico %n $EXIT_STATUS $SERVICE_RESULT
 # Una senal externa SIGTERM cuenta como salida limpia para systemd. Reiniciar
 # tambien tras esa salida evita dejar la guardia apagada; `systemctl stop`

@@ -1,9 +1,11 @@
 //! GPU/UMA OOM guard: reads `/proc/meminfo` and PSI without blocking on `nvidia-smi`.
 
+use crate::host::{meminfo_kib, psi_avg10};
 use crate::thermal::{format_utc_rfc3339, now_epoch_secs};
 use serde_json::{Value, json};
 use std::cmp::Reverse;
 use std::fs::{self, OpenOptions};
+use std::os::unix::fs::OpenOptionsExt;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -32,7 +34,7 @@ extern "C" fn handle_stop(_sig: libc::c_int) {
     STOP_REQUESTED.store(true, Ordering::Relaxed);
 }
 
-fn blackbox_data_dir() -> PathBuf {
+pub fn blackbox_data_dir() -> PathBuf {
     if let Ok(dir) = std::env::var("BLACKBOX_DATA")
         && !dir.is_empty()
     {
@@ -149,7 +151,7 @@ pub fn parse_switch_mode(text: &str, name: &str) -> Mode {
 }
 
 pub fn read_switch_mode(switches_path: &Path, name: &str) -> Mode {
-    let Ok(text) = fs::read_to_string(switches_path) else {
+    let Ok(text) = crate::host::read_user_file(switches_path) else {
         return Mode::Off;
     };
     parse_switch_mode(&text, name)
@@ -277,7 +279,7 @@ impl ProtectedRules {
     }
 
     pub fn load(path: &Path) -> Result<Self, String> {
-        let text = fs::read_to_string(path)
+        let text = crate::host::read_user_file(path)
             .map_err(|e| format!("failed to read protected rules {}: {e}", path.display()))?;
         Self::from_json(&text)
     }
@@ -482,57 +484,28 @@ pub fn append_jsonl_row(path: &Path, record: &Value) -> Result<(), String> {
     let mut fh = OpenOptions::new()
         .create(true)
         .append(true)
+        .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
         .open(path)
         .map_err(|e| format!("failed to open {}: {e}", path.display()))?;
+    if !fh.metadata().map_err(|e| e.to_string())?.is_file() {
+        return Err("log destination is not a regular file".into());
+    }
     writeln!(fh, "{record}").map_err(|e| format!("failed to write {}: {e}", path.display()))
 }
 
 /// Returns `(mem_total_kib, mem_avail_kib)` if both fields are valid and consistent.
 pub fn parse_meminfo(text: &str) -> Option<(u64, u64)> {
-    let mut total: Option<u64> = None;
-    let mut avail: Option<u64> = None;
-    for line in text.lines() {
-        if let Some(rest) = line.strip_prefix("MemTotal:") {
-            total = parse_kib_field(rest);
-        } else if let Some(rest) = line.strip_prefix("MemAvailable:") {
-            avail = parse_kib_field(rest);
-        }
-    }
-    let (total, avail) = (total?, avail?);
+    let total = meminfo_kib(text, "MemTotal:")?;
+    let avail = meminfo_kib(text, "MemAvailable:")?;
     if total == 0 || avail > total {
         return None;
     }
     Some((total, avail))
 }
 
-fn parse_kib_field(rest: &str) -> Option<u64> {
-    let mut parts = rest.split_whitespace();
-    let val = parts.next()?.parse::<u64>().ok()?;
-    match parts.next() {
-        Some("kB") => Some(val),
-        _ => None,
-    }
-}
-
 /// Parses `some avg10=<f64>` from `/proc/pressure/memory`.
 pub fn parse_psi_some_avg10(text: &str) -> Option<f64> {
-    for line in text.lines() {
-        let trimmed = line.trim();
-        let Some(rest) = trimmed.strip_prefix("some ") else {
-            continue;
-        };
-        for token in rest.split_whitespace() {
-            if let Some(raw) = token.strip_prefix("avg10=") {
-                let val = raw.parse::<f64>().ok()?;
-                if val.is_finite() && val >= 0.0 {
-                    return Some(val);
-                }
-                return None;
-            }
-        }
-        return None;
-    }
-    None
+    psi_avg10(text, "some")
 }
 
 /// Strict victim priority order:
