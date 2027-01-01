@@ -1,0 +1,33 @@
+diff --git a/SPEC.md b/SPEC.md
+index c2f9756..a857e0a 100644
+--- a/SPEC.md
++++ b/SPEC.md
+@@ -198 +198 @@ efectos de esta spec, y `tools/inventario.py --check` lo bloquea en el commit.
+-| `bin/bb-parada-diagnostico` | se ejecuta desde `ExecStopPost` de cinco unidades de usuario (`bb-guardia-proceso`, `bb-portero`, `bb-vigilante-memavail`, `bb-vigilante-gpuoom`, `bb-vigilante-termico`) al detenerse. Escribe en `$BLACKBOX_DATA/paradas.log` el journal de la unit de los últimos 3 min, las señales con su emisor que `bb` persiste en `sigterm.jsonl` (últimos 10 min; las claves de la regla audit son `blackbox_sigterm`/`blackbox_sigkill` y `ausearch` pide root) y los OOM o kill del kernel. Sale 0 siempre: un diagnóstico no cambia la parada | `bash -n`, `tests/test_parada_diagnostico.py` (fila reciente sí, fila de hace una hora no; las cinco unidades lo llaman, `bb-canario-motor` no) y una unit desechable con `systemd-run --user` cuya parada escribió su fila |
++| `bin/bb-parada-diagnostico` | se ejecuta desde `ExecStopPost` de cuatro unidades de usuario (`bb-guardia-proceso`, `bb-portero`, `bb-vigilante-memavail`, `bb-vigilante-gpuoom`) al detenerse. Escribe en `$BLACKBOX_DATA/paradas.log` el journal de la unit de los últimos 3 min, las señales con su emisor que `bb` persiste en `sigterm.jsonl` (últimos 10 min; las claves de la regla audit son `blackbox_sigterm`/`blackbox_sigkill` y `ausearch` pide root) y los OOM o kill del kernel. Sale 0 siempre: un diagnóstico no cambia la parada | `bash -n`, `tests/test_parada_diagnostico.py` (fila reciente sí, fila de hace una hora no; las cuatro unidades lo llaman, `bb-canario-motor` no) y una unit desechable con `systemd-run --user` cuya parada escribió su fila |
+@@ -296 +296 @@ Los siguientes controles reciben evidencias suministradas. Sus pruebas de fixtur
+-| `tools/guardia_termico_predictivo.py` | guardia termico predictivo (interruptor `termico_predictivo`, off por defecto): lee la cola de `atom_gpu_telemetry.jsonl`, aplica una regla corta (prediccion a 30 s contra el tope de zona de 96 C) y una de acumulacion de calor (zona >= 85 C y pendiente de 10 min >= 0.8 C/min), y en `observar` registra con la causa probable (GPU o CPU/SoC) y el load average; `actuar` declara UNSUPPORTED; `--repasa` aplica ambas reglas al historial por arranque y mide episodios y antelacion; la unidad `systemd/bb-vigilante-termico.service` no esta instalada |
++| `tools/guardia_termico_predictivo.py` | guardia termico predictivo (interruptor `termico_predictivo`, off por defecto): lee la cola de `atom_gpu_telemetry.jsonl`, aplica una regla corta (prediccion a 30 s contra el tope de zona de 96 C) y una de acumulacion de calor (zona >= 85 C y pendiente de 10 min >= 0.8 C/min), y en `observar` registra con la causa probable (GPU o CPU/SoC) y el load average; `actuar` declara UNSUPPORTED; `--repasa` aplica ambas reglas al historial por arranque y mide episodios y antelacion |
+diff --git a/adopted/boton-rojo-keep.txt b/adopted/boton-rojo-keep.txt
+index da49001..99ef315 100644
+--- a/adopted/boton-rojo-keep.txt
++++ b/adopted/boton-rojo-keep.txt
+@@ -18 +17,0 @@ bb-vigilante-memavail
+-bb-vigilante-termico
+diff --git a/tests/test_boton_rojo.py b/tests/test_boton_rojo.py
+index 225169f..b2c74d0 100644
+--- a/tests/test_boton_rojo.py
++++ b/tests/test_boton_rojo.py
+@@ -243 +243 @@ def test_keep_real_cubre_la_lista_del_brief():
+-              "bb-portero", "bb-vigilante-memavail", "bb-vigilante-termico", "bb-reboot-verdict",
++              "bb-portero", "bb-vigilante-memavail", "bb-reboot-verdict",
+diff --git a/tests/test_parada_diagnostico.py b/tests/test_parada_diagnostico.py
+index 2b74b4d..e04de41 100644
+--- a/tests/test_parada_diagnostico.py
++++ b/tests/test_parada_diagnostico.py
+@@ -1 +1 @@
+-"""`bin/bb-parada-diagnostico`: lo que escribe al parar una unidad y el cableado de las cinco unidades que no deben morir en silencio."""
++"""`bin/bb-parada-diagnostico`: lo que escribe al parar una unidad y el cableado de las cuatro unidades que no deben morir en silencio."""
+@@ -10 +10 @@ SCRIPT = RAIZ / "bin/bb-parada-diagnostico"
+-UNIDADES = ("bb-guardia-proceso", "bb-portero", "bb-vigilante-memavail", "bb-vigilante-gpuoom", "bb-vigilante-termico")
++UNIDADES = ("bb-guardia-proceso", "bb-portero", "bb-vigilante-memavail", "bb-vigilante-gpuoom")

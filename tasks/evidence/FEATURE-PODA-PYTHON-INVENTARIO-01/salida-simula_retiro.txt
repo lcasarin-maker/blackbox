@@ -1,0 +1,21 @@
+base collect_rc=0: 4523/4526 tests collected (3 deselected)
+base inventario_rc=0: [inventario] OK: los dos inventarios describen el repo y la maquina.
+1-unidades-muertas collect_rc=0: 4523/4526 tests collected (3 deselected)
+1-unidades-muertas inventario_rc=0: [inventario] OK: los dos inventarios describen el repo y la maquina.
+2-gpumem-historial collect_rc=0: 4503/4506 tests collected (3 deselected)
+2-gpumem-historial inventario_rc=0: [inventario] OK: los dos inventarios describen el repo y la maquina.
+3-dmem-monitor collect_rc=0: 4492/4495 tests collected (3 deselected)
+3-dmem-monitor inventario_rc=0: [inventario] OK: los dos inventarios describen el repo y la maquina.
+4-cosecha-foro collect_rc=0: 4447/4450 tests collected (3 deselected)
+4-cosecha-foro inventario_rc=0: [inventario] OK: los dos inventarios describen el repo y la maquina.
+5-json-schema-subset collect_rc=0: 4406/4409 tests collected (3 deselected)
+5-json-schema-subset inventario_rc=0: [inventario] OK: los dos inventarios describen el repo y la maquina.
+6-aceptaciones-rescatadas collect_rc=0: 4406/4409 tests collected (3 deselected)
+6-aceptaciones-rescatadas inventario_rc=0: [inventario] OK: los dos inventarios describen el repo y la maquina.
+revert 6-aceptaciones-rescatadas rc=0
+revert 5-json-schema-subset rc=0
+revert 4-cosecha-foro rc=0
+revert 3-dmem-monitor rc=0
+revert 2-gpumem-historial rc=0
+revert 1-unidades-muertas rc=0
+OK: tree after reverts equals 80c7c3fb: 57c541a33b84c3f23f51b9eacdb77ddd334f2f02

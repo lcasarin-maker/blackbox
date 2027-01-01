@@ -1,0 +1,76 @@
+$ ls ~/.config/systemd/user/{bb-vigilante-termico,bb-daily,bb-boot-audit}.* /etc/systemd/system/{bb-vigilante-termico,bb-daily,bb-boot-audit}.*
+ls: no se puede acceder a '~/.config/systemd/user/bb-vigilante-termico.*': No existe el archivo o el directorio
+ls: no se puede acceder a '~/.config/systemd/user/bb-daily.*': No existe el archivo o el directorio
+ls: no se puede acceder a '~/.config/systemd/user/bb-boot-audit.*': No existe el archivo o el directorio
+ls: no se puede acceder a '/etc/systemd/system/bb-vigilante-termico.*': No existe el archivo o el directorio
+ls: no se puede acceder a '/etc/systemd/system/bb-daily.*': No existe el archivo o el directorio
+ls: no se puede acceder a '/etc/systemd/system/bb-boot-audit.*': No existe el archivo o el directorio
+$ systemctl --user list-unit-files 'bb-*' --no-legend
+bb-arranque-forense.service       enabled enabled
+bb-arranque.service               static  -
+bb-aviso-earlyoom.service         enabled enabled
+bb-aviso-gpu-reset.service        static  -
+bb-canario-motor.service          static  -
+bb-diario.service                 static  -
+bb-disco.service                  static  -
+bb-dmem-monitor.service           static  -
+bb-dmem-tope.service              static  -
+bb-estado-externo.service         static  -
+bb-gpumem-historial.service       static  -
+bb-guardia-gpu.service            enabled enabled
+bb-guardia-proceso.service        enabled enabled
+bb-huella.service                 static  -
+bb-medidor-energia.service        static  -
+bb-modulo-nvidia-registro.service static  -
+bb-monitor-distros.service        static  -
+bb-muestreo-corte.service         enabled enabled
+bb-periodico.service              static  -
+bb-portero.service                enabled enabled
+bb-rapido.service                 static  -
+bb-reboot-verdict.service         static  -
+bb-reloj-arranque.service         static  -
+bb-vigilante-gpuoom.service       enabled enabled
+bb-vigilante-memavail.service     enabled enabled
+bb-watch-thermal.service          enabled enabled
+bb-arranque.timer                 enabled enabled
+bb-diario.timer                   enabled enabled
+bb-medidor-energia.timer          enabled enabled
+bb-periodico.timer                enabled enabled
+bb-rapido.timer                   enabled enabled
+$ systemctl list-unit-files 'bb-*' --no-legend
+bb-dmem-guardia.service   enabled enabled
+bb-gpu-accounting.service enabled enabled
+bb-ultimo-aliento.service enabled enabled
+bb-usable.service         enabled enabled
+$ grep -H '^ExecStart' ~/.config/systemd/user/bb-*.service | cut -c1-200
+~/.config/systemd/user/bb-arranque-forense.service:ExecStart=/usr/bin/sudo -n /usr/local/sbin/bb-root-run arranque-forense
+~/.config/systemd/user/bb-arranque.service:ExecStart=/bin/sh -c 'rc=0; for u in bb-modulo-nvidia-registro.service bb-reboot-verdict.service bb-aviso-gpu-reset.service bb-reloj-arranque.service; do sys
+~/.config/systemd/user/bb-aviso-earlyoom.service:ExecStart=%h/.local/bin/bb-ops aviso-earlyoom
+~/.config/systemd/user/bb-aviso-gpu-reset.service:ExecStart=%h/.local/bin/bb-ops aviso-gpu-reset
+~/.config/systemd/user/bb-canario-motor.service:ExecStart=/usr/bin/python3 -c 'import datetime,json,os,pathlib,subprocess,sys; data=pathlib.Path(os.environ.get("BLACKBOX_DATA",str(pathlib.Path.home()/
+~/.config/systemd/user/bb-diario.service:ExecStart=/bin/sh -c 'rc=0; for u in blackbox-drift.service bb-dmem-monitor.service bb-dmem-tope.service bb-huella.service; do systemctl --user start "$u" || {
+~/.config/systemd/user/bb-disco.service:ExecStart=%h/.local/bin/bb-disco
+~/.config/systemd/user/bb-dmem-monitor.service:ExecStart=%h/.local/bin/bb-ops dmem-monitor
+~/.config/systemd/user/bb-dmem-tope.service:ExecStart=%h/.local/bin/bb-ops dmem-tope
+~/.config/systemd/user/bb-estado-externo.service:ExecStart=/usr/bin/python3 -m tools.estado_externo --traer %h/.local/share/blackbox/externo/testigo.json --destino %t/bb-estado-externo/estado_externo.
+~/.config/systemd/user/bb-gpumem-historial.service:ExecStart=%h/.local/bin/bb-ops gpumem-historial --paso
+~/.config/systemd/user/bb-guardia-gpu.service:ExecStart=/usr/bin/python3 -m tools.guardia_gpu
+~/.config/systemd/user/bb-guardia-proceso.service:ExecStart=%h/projects/blackbox/bin/bb-guardia-proceso
+~/.config/systemd/user/bb-huella.service:ExecStart=/usr/bin/python3 -m tools.huella_host --paso
+~/.config/systemd/user/bb-medidor-energia.service:ExecStart=%h/.local/bin/bb-ops medidor-energia --paso
+~/.config/systemd/user/bb-modulo-nvidia-registro.service:ExecStart=%h/.local/bin/bb-ops modulo-nvidia-registro --escribe
+~/.config/systemd/user/bb-monitor-distros.service:ExecStart=/usr/bin/python3 -m tools.monitor_distros --paso
+~/.config/systemd/user/bb-muestreo-corte.service:ExecStart=/usr/bin/python3 -I ${BB_MUESTREO_SCRIPT}
+~/.config/systemd/user/bb-periodico.service:ExecStart=/bin/sh -c 'rc=0; m=$(date +%%-M); if [ "$m" -lt 15 ] || { [ "$m" -ge 30 ] && [ "$m" -lt 45 ]; }; then systemctl --user start bb-canario-motor.ser
+~/.config/systemd/user/bb-portero.service:ExecStart=/usr/bin/python3 %h/projects/blackbox/tools/portero.py demonio
+~/.config/systemd/user/bb-rapido.service:ExecStart=/bin/sh -c 'rc=0; for u in blackbox-sample.service bb-gpumem-historial.service bb-estado-externo.service; do systemctl --user start "$u" || { echo "[
+~/.config/systemd/user/bb-reboot-verdict.service:ExecStartPre=-/usr/bin/python3 -m tools.etapas_arranque
+~/.config/systemd/user/bb-reboot-verdict.service:ExecStartPre=-/usr/bin/python3 -m tools.observador_ping --trae-testigo
+~/.config/systemd/user/bb-reboot-verdict.service:ExecStart=/usr/bin/python3 -m tools.reboot_verdict --pendientes --escribe
+~/.config/systemd/user/bb-reloj-arranque.service:ExecStart=/usr/bin/python3 -m tools.reloj_atascado --arranque
+~/.config/systemd/user/bb-vigilante-gpuoom.service:ExecStart=%h/.local/bin/bb-watch gpuoom --daemon
+~/.config/systemd/user/bb-vigilante-memavail.service:ExecStart=/usr/bin/python3 -m tools.vigilante_memavail
+~/.config/systemd/user/bb-watch-thermal.service:ExecStart=%h/.local/bin/bb-watch thermal --daemon
+$ grep -H '^ExecStart' /etc/systemd/system/bb-ultimo-aliento.service /etc/systemd/system/bb-usable.service
+/etc/systemd/system/bb-ultimo-aliento.service:ExecStart=/usr/bin/python3 -I /usr/local/lib/blackbox/ultimo_aliento.py
+/etc/systemd/system/bb-usable.service:ExecStart=~/projects/blackbox/bin/bb-usable

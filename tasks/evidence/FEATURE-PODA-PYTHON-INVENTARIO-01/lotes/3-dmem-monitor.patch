@@ -1,0 +1,103 @@
+diff --git a/SPEC.md b/SPEC.md
+index a857e0a..2f24662 100644
+--- a/SPEC.md
++++ b/SPEC.md
+@@ -304 +303,0 @@ Los siguientes controles reciben evidencias suministradas. Sus pruebas de fixtur
+-| `tools/dmem_monitor.py` | monitor del parche dmem (decision de Luis 2026-10-12: sin bloquear actualizaciones, con monitor y reparador): compara kernel en ejecucion, version del modulo de Canonical, modulo de `updates/` y modulo cargado; codigos `sin_parche`, `vigente`, `kernel_nuevo`, `driver_nuevo`, `cargado_no_es_el_parche`, `NOT_COLLECTED`; escribe `$BLACKBOX_DATA/dmem_parche.jsonl`, rc 1 si hay gravedad alta y dice el comando del reparador; lo corre `systemd/bb-dmem-monitor.timer` (diario) | `tests/test_dmem_monitor.py` |
+diff --git a/systemd/bb-daily.service b/systemd/bb-daily.service
+index a112858..15a1352 100644
+--- a/systemd/bb-daily.service
++++ b/systemd/bb-daily.service
+@@ -7 +7 @@ WorkingDirectory=%h/projects/blackbox
+-ExecStart=/usr/bin/python3 -m tools.dmem_monitor
++ExecStart=%h/.local/bin/bb-ops dmem-monitor
+diff --git a/tests/test_cobertura_efectos_a.py b/tests/test_cobertura_efectos_a.py
+index 90025a8..b41c3d1 100644
+--- a/tests/test_cobertura_efectos_a.py
++++ b/tests/test_cobertura_efectos_a.py
+@@ -1 +1 @@
+-"""Cobertura de efectos (parte A): gpuoom_bb, bb_oci_runtime, limita_cuda, dmem_monitor,
++"""Cobertura de efectos (parte A): gpuoom_bb, bb_oci_runtime, limita_cuda,
+@@ -29 +28,0 @@ from tools import bb_oci_runtime as oci
+-from tools import dmem_monitor as dm
+@@ -372,73 +370,0 @@ def test_limita_main_como_script_sin_comando_sale_con_2(monkeypatch: pytest.Monk
+-# ============================================================ dmem_monitor
+-
+-
+-def _modulos(tmp_path: Path) -> tuple[Path, Path, Path]:
+-    base = tmp_path / "modulos"
+-    (base / "kernel/nvidia-580-open").mkdir(parents=True)
+-    (base / "updates").mkdir()
+-    (base / "kernel/nvidia-580-open/nvidia.ko").write_text("stock", encoding="utf-8")
+-    (base / "updates/nvidia.ko").write_text("parche", encoding="utf-8")
+-    sysmod = tmp_path / "sys_nvidia"
+-    sysmod.mkdir()
+-    (sysmod / "version").write_text("580.178.04\n", encoding="utf-8")
+-    (sysmod / "srcversion").write_text("AAA\n", encoding="utf-8")
+-    cap = tmp_path / "dmem.capacity"
+-    cap.write_text("region 1\n", encoding="utf-8")
+-    return base, sysmod, cap
+-
+-
+-MODINFO_FALSO = (
+-    'case "$2" in\n'
+-    '  version) case "$3" in *updates*) echo "$MI_PARCHE";; *) echo "$MI_STOCK";; esac;;\n'
+-    '  vermagic) echo "$MI_VERMAGIC";;\n'
+-    '  srcversion) echo AAA;;\n'
+-    'esac'
+-)
+-
+-
+-def _prepara_dmem(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, parche: str, stock: str) -> None:
+-    base, sysmod, cap = _modulos(tmp_path)
+-    _bin(tmp_path / "bin", "modinfo", MODINFO_FALSO)
+-    _solo_path(monkeypatch, tmp_path / "bin")
+-    monkeypatch.setenv("MI_PARCHE", parche)
+-    monkeypatch.setenv("MI_STOCK", stock)
+-    monkeypatch.setenv("MI_VERMAGIC", os.uname().release + " SMP preempt")
+-    monkeypatch.setenv("BLACKBOX_DATA", str(tmp_path / "datos"))
+-    monkeypatch.setattr(dm, "lee_estado", functools.partial(dm.lee_estado, base, sysmod, cap))
+-
+-
+-def test_dmem_modinfo_sin_binario_y_lee_sin_archivo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+-    _solo_path(monkeypatch, tmp_path / "vacio")
+-    assert dm._modinfo(tmp_path / "x.ko", "version") is None
+-    assert dm._lee(tmp_path / "no-existe") is None
+-    f = tmp_path / "v"
+-    f.write_text(" 580.1 \n", encoding="utf-8")
+-    assert dm._lee(f) == "580.1"
+-
+-
+-def test_dmem_main_parche_vigente_sale_0_y_escribe_la_fila(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+-    _prepara_dmem(tmp_path, monkeypatch, parche="580.178.04", stock="580.178.04")
+-    assert dm.main() == 0
+-    assert "vigente" in capsys.readouterr().out
+-    filas = [json.loads(x) for x in (tmp_path / "datos/dmem_parche.jsonl").read_text(encoding="utf-8").splitlines()]
+-    assert [f["codigo"] for f in filas] == ["vigente"] and filas[0]["kernel"] == os.uname().release
+-
+-
+-def test_dmem_main_driver_nuevo_sale_1_y_dice_el_comando(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+-    """Control negativo del anterior: con un driver nuevo el mismo camino sale 1 e imprime la accion."""
+-    _prepara_dmem(tmp_path, monkeypatch, parche="580.100.00", stock="580.178.04")
+-    assert dm.main() == 1
+-    salida = capsys.readouterr().out
+-    assert "driver_nuevo" in salida and "bash tools/dmem_reconstruye.sh" in salida and salida.rstrip().endswith("580.178.04")
+-
+-
+-def test_dmem_como_script_termina_con_el_codigo_de_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+-    _prepara_dmem(tmp_path, monkeypatch, parche="580.178.04", stock="580.178.04")
+-    with warnings.catch_warnings():
+-        warnings.simplefilter("ignore", RuntimeWarning)
+-        with pytest.raises(SystemExit) as salida:
+-            runpy.run_module("tools.dmem_monitor", run_name="__main__")
+-    assert salida.value.code in (0, 1)
+-    assert (tmp_path / "datos/dmem_parche.jsonl").read_text(encoding="utf-8").count("\n") >= 1
+-
+-
+diff --git a/tools/dmem_reconstruye.sh b/tools/dmem_reconstruye.sh
+index 9537d6d..014ad58 100755
+--- a/tools/dmem_reconstruye.sh
++++ b/tools/dmem_reconstruye.sh
+@@ -3 +3 @@
+-# Decision de Luis 2026-10-12: no se bloquean las actualizaciones; `tools/dmem_monitor.py` avisa y este script reconstruye.
++# Decision de Luis 2026-10-12: no se bloquean las actualizaciones; `bb-ops dmem-monitor` avisa y este script reconstruye.

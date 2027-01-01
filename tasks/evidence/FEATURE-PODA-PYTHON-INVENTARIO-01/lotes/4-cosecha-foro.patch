@@ -1,0 +1,22 @@
+diff --git a/SPEC.md b/SPEC.md
+index 2f24662..6354646 100644
+--- a/SPEC.md
++++ b/SPEC.md
+@@ -299 +298,0 @@ Los siguientes controles reciben evidencias suministradas. Sus pruebas de fixtur
+-| `tools/verifica_cosecha_foro.py` | verificador de cobertura de la cosecha del foro de NVIDIA: cruza el inventario de temas con el texto descargado y los resultados de analisis y prueba la completitud sobre el sujeto, no sobre lo que informen los agentes; resultado de tres estados por tema (descargado / vacio_del_producto si el foro dio 403 o 404 / no_se_pudo, que cuenta como fallo y no se traga); un resultado es valido solo con lectura demostrada, clase y utilidad dentro de su enumeracion y, si la utilidad es alta, al menos un mecanismo con comando o formula; sale 0 solo con cobertura completa |
+@@ -303 +301,0 @@ Los siguientes controles reciben evidencias suministradas. Sus pruebas de fixtur
+-| `tools/entrega_cosecha_foro.py` | entrega la cosecha del foro de NVIDIA a `investigations/<carpeta>/` de la KB del consumidor con el patron de la entrega del 2026-10-11: un Markdown por tema candidato (oleada 1 con utilidad alta o media, oleada 2 con triaje si o quizas) con frontmatter de SOLO cadenas, el resultado estructurado y el texto truncado a 60000 caracteres (el frontmatter declara el truncado), un indice con la cobertura medida, un catalogo de mecanismos por proposito y un manifiesto en formato `sha256sum` con el SHA-256 de cada archivo en el repositorio blackbox; no ejecuta el build del consumidor ni hace commit en su repositorio |
+diff --git a/tests/test_cobertura_g3_bordes.py b/tests/test_cobertura_g3_bordes.py
+index 75bbe21..15766b7 100644
+--- a/tests/test_cobertura_g3_bordes.py
++++ b/tests/test_cobertura_g3_bordes.py
+@@ -2 +2 @@
+-entrada `python -m` de calibra_calor, entrega_cosecha_foro, hid_inventario y monitor_distros.
++entrada `python -m` de calibra_calor, hid_inventario y monitor_distros.
+@@ -34,6 +33,0 @@ def test_calibra_calor_como_script_sin_telemetria_es_could_not_run_rc2(tmp_path:
+-def test_entrega_cosecha_foro_como_script_con_argumento_imprime_el_uso_rc2(tmp_path: Path) -> None:
+-    proc = _modulo("tools.entrega_cosecha_foro", str(tmp_path / "destino"), datos=tmp_path)
+-    assert proc.returncode == 2
+-    assert "uso: [BB_ENTREGA_DESTINO=<carpeta-destino>] python -m tools.entrega_cosecha_foro" in proc.stderr and proc.stdout == ""
+-
+-

@@ -1,0 +1,27 @@
+diff --git a/tests/test_cobertura_g3_bordes.py b/tests/test_cobertura_g3_bordes.py
+index ba535c6..75bbe21 100644
+--- a/tests/test_cobertura_g3_bordes.py
++++ b/tests/test_cobertura_g3_bordes.py
+@@ -1 +1 @@
+-"""DEBT-COBERTURA-PISO-REBAJADO-01, grupo 3: bordes que faltaban en gpumem_historial y los puntos de
++"""DEBT-COBERTURA-PISO-REBAJADO-01, grupo 3: bordes que faltaban en los puntos de
+@@ -17,2 +16,0 @@ import pytest
+-from tools import gpumem_historial
+-
+@@ -28,16 +25,0 @@ def _modulo(nombre: str, *args: str, datos: Path, extra: dict[str, str] | None =
+-# ---------------------------------------------------------------- gpumem_historial
+-
+-def test_hojas_de_una_fila_ausente_o_vacia_es_dict_vacio() -> None:
+-    assert gpumem_historial._hojas(None) == {}
+-    assert gpumem_historial._hojas({}) == {}
+-    assert gpumem_historial._hojas({"hojas": [{"quien": "a", "gib": 1.5}]}) == {"a": 1.5}
+-
+-
+-def test_gpumem_historial_como_script_imprime_el_resumen_del_historial(tmp_path: Path) -> None:
+-    fila = {"ts": "2026-10-13T12:00:00+00:00", "boot_id": "b", "estado": "OK", "pico_por_quien": {"a": 3.0}}
+-    (tmp_path / "gpumem_historial.jsonl").write_text(json.dumps(fila) + "\n", encoding="utf-8")
+-    proc = _modulo("tools.gpumem_historial", datos=tmp_path)
+-    assert proc.returncode == 0
+-    assert json.loads(proc.stdout) == {"filas": 1, "picos_por_quien": {"a": 3.0}, "ultimo_estado": "OK"}
+-
+-

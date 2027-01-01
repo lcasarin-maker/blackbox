@@ -1,0 +1,481 @@
+NO COMPROBADO: HOST:/etc/systemd/system/bb-dmem-guardia.service (sin permiso de lectura) ExecStart={ path=/bin/bash ; argv[]=/bin/bash ~/projects/blackbox/tools/dmem_modulo.sh guardia
+NO COMPROBADO: HOST:/etc/systemd/system/basic.target.wants/bb-dmem-guardia.service (sin permiso de lectura) ExecStart={ path=/bin/bash ; argv[]=/bin/bash ~/projects/blackbox/tools/dmem_modulo.sh guardia
+NO COMPROBADO: HOST:/etc/systemd/system/multi-user.target.wants/apport.service (enlace roto)
+## adopted/gateway/main.py 172
+  prod: adopted/gateway/admission_check_wrapper.sh:4 tools/gateway/ai-llmlocal.service:8
+  backlog: tasks/backlog/CHORE-RENOMBRAR-LLM-LOCAL-01.md:34
+  doc: DECISIONS.md:315,409 SPEC.md:403,432 adopted/gateway/README.md:70,79,130,136 docs/OWNERSHIP.md:12
+  test: tests/test_apt_sources.py:478,479 tests/test_bb_bash.py:2230,2308,2364,2372 tests/test_bb_usable.py:380 tests/test_gateway_handoff.py:9,24,68,85 tests/test_llmlocal_cgroup_parent.py:8 tests/test_origen_proceso.py:372 tests/test_verify_apt_sources_closure.py:106,239,391,980
+## bin/bb-guardia-proceso 521
+  prod: adopted/boton-rojo-keep.txt:15 adopted/systemd-user/bb-guardia-proceso.service:3,12 bin/bb:2828,2829 bin/bb-parada-diagnostico:6 data/procesos_protegidos.json:2 systemd/bb-guardia-proceso.service:3,12 tools/demonio_al_dia.sh:27 tools/vigilante_memavail.py:41,44
+  host: HOST:~/.config/systemd/user/bb-guardia-proceso.service:3,12 HOST:~/.config/systemd/user/default.target.wants/bb-guardia-proceso.service:3,12
+  backlog: tasks/backlog/DEBT-CLIO-ANTIGRAVITY-COLAPSO-APP-SLICE-01.md:42
+  doc: DECISIONS.md:242,244,326 SPEC.md:197,198,401,469
+  test: tests/test_auditoria_bb_regresiones.py:23 tests/test_bb_guardia_proceso.py:1,20,54 tests/test_boton_rojo.py:242 tests/test_guardia_proceso_reinicio.py:3,11,32 tests/test_guardia_proceso_uid.py:21 tests/test_parada_diagnostico.py:10 tests/test_procesos_protegidos.py:75,97,269 tests/test_vigilante_memavail.py:120
+## bin/bb-usable 1196
+  prod: Cargo.toml:15 adopted/root-scripts/earlyoom-proteger.sh:3 adopted/solo-registro.txt:40,55,62 adopted/system-config/etc_sysctl.d_99-blackbox-panic.conf:31 adopted/system-config/etc_systemd_system_bb-usable.service:3,12,26,28 adopted/system-config/etc_systemd_system_docker.slice.d_99-blackbox.conf:46 adopted/system-config/etc_systemd_system_system.slice.d_99-blackbox.conf:24 adopted/system-config/home_@BB_USUARIO@_.config_systemd_user_app.slice.d_99-blackbox.conf:102 adopted/system-config/home_@BB_USUARIO@_.config_systemd_user_app.slice.d_memory-high.conf:2 adopted/systemd-user/bb-guardia-proceso.service:21 bin/bb:34,291,710,1054 bin/bb-guardia-proceso:20,42,76,87 data/procesos_protegidos.json:2,30 enable-privileged.sh:50,51,52,53 rust/usable/confinado.rs:466 rust/usable/escalon.rs:229,737,744,749 rust/usable/main.rs:217,222,229,234 systemd/bb-guardia-proceso.service:21 systemd/bb-usable.service:3,12,26,28 temis.json:302,306 tools/atribucion_enjambre.py:33 tools/calibra_latencia_x.py:7,12,14 tools/calibra_psi.py:53,59,60,61 tools/control_racha.py:2,26,38,70 tools/demonio_al_dia.sh:7,8 tools/hitos_incidente.py:188,191 tools/incident_report.py:1148 tools/mapa_memoria.py:5,7,27 tools/origen_proceso.py:41,570,571 tools/reboot_verdict.py:10,149,354,359 tools/verifica_bb_usable_mide_latencia.sh:2,12 tools/vigilante_memavail.py:41,44,231
+  host: HOST:/etc/systemd/system/bb-usable.service:3,12,26,28 HOST:/etc/systemd/system/docker.slice.d/99-blackbox.conf:46 HOST:/etc/systemd/system/multi-user.target.wants/bb-usable.service:3,12,26,28 HOST:/etc/systemd/system/system.slice.d/99-blackbox.conf:24 HOST:~/.config/systemd/user/bb-guardia-proceso.service:21 HOST:~/.config/systemd/user/app.slice.d/99-blackbox.conf:102 HOST:~/.config/systemd/user/app.slice.d/memory-high.conf:2 HOST:~/.config/systemd/user/default.target.wants/bb-guardia-proceso.service:21
+  backlog: tasks/backlog/BB-USABLE-DEMORA-REINICIO-01.md:4,16,34 tasks/backlog/DEBT-CLIO-ANTIGRAVITY-COLAPSO-APP-SLICE-01.md:5,21,22,23 tasks/backlog/DEBT-COLAPSO-CONFINADO-A-APP-SLICE-REINICIA-LA-MAQUINA-ENTERA-01.md:10,13,17,26 tasks/backlog/DEBT-PRUEBAS-VUELCAN-NUCLEOS-01.md:39
+  doc: DECISIONS.md:286,326,385,391 README.md:91,103 SPEC.md:82,177,196,204 docs/BLOQUEADORES-DEL-BACKLOG.md:13,67,117 docs/OWNERSHIP.md:8 docs/PLAN-RUST.md:8
+  test: tests/fixtures/bb_usable_caracterizacion.json:9,20,24,36 tests/test_1358_hitos_nvrm.py:88,100,101,102 tests/test_atasco_confinado.py:4,18 tests/test_auditoria_bb_regresiones.py:37 tests/test_bb_bash.py:7,828,831,833 tests/test_bb_guardia_proceso.py:28,37 tests/test_bb_usable.py:1,5,23,38 tests/test_bb_usable_caracterizacion.py:1,25 tests/test_bb_usable_inactive_close_check.py:14,15,16,17 tests/test_calibra_latencia_x.py:6,99 tests/test_calibra_psi.py:134,385,392,393 tests/test_closure_kernel.py:855,856 tests/test_colapso_proceso_fuera_de_claude.py:3,17 tests/test_control_racha.py:2,98,102,103 tests/test_debt_registration_controls.py:868,890,943,957 tests/test_demonio_al_dia.py:35,123 tests/test_escalon_app_slice.py:1,3,29,269 tests/test_fila_reloj_acotada.py:94,95 tests/test_inventario.py:27,58 tests/test_mapa_memoria_al_actuar.py:3,171,442 tests/test_mapa_memoria_colapso.py:10 tests/test_procesos_protegidos.py:5,45,70,96 tests/test_reboot_verdict.py:533,534,545 tests/test_status_bus_unknown.py:17 tests/test_vigilante_memavail.py:120 tests/usable_paridad.rs:188,460,551,977
+## docs/evidence/RESCATE-SCRATCH-2026-11-16/2026-11-13-close-check-r2/test_close_check_lint_block.py 19
+## docs/evidence/RESCATE-SCRATCH-2026-11-16/2026-11-13-close-check-r2/test_close_check_report_measurement.py 76
+  test: docs/evidence/RESCATE-SCRATCH-2026-11-16/2026-11-13-close-check-r2/test_close_check_lint_block.py:2
+## docs/evidence/RESCATE-SCRATCH-2026-11-16/2026-11-13-close-check-r2/test_sin_aislar_git.py 76
+## systemd/bb-boot-audit.service 13
+## systemd/bb-daily.service 9
+## systemd/bb-vigilante-termico.service 13
+  prod: adopted/boton-rojo-keep.txt:18
+  doc: SPEC.md:198,296
+  test: tests/test_boton_rojo.py:243 tests/test_parada_diagnostico.py:10
+## tasks/checks/test_revision_privacidad.py 55
+## tasks/evidence/DELTA-FORUM-RUNTIME-VERSION-CAPTURE-01/runtime-collector-source.txt 162
+  test: tests/test_debt_registration_controls.py:87
+## tasks/evidence/FEATURE-ADMISION-TODO-O-NADA-CON-HOLGURA-REAL-01/mide_admision.py.txt 170
+## tasks/evidence/FEATURE-ADMISION-TODO-O-NADA-CON-HOLGURA-REAL-01/mide_admisiones_reales.py.txt 50
+## tasks/evidence/FEATURE-APT-CRITICAL-METAPACKAGE-GUARD/collect_guard.py 128
+  prod: adopted/pendiente-de-despliegue/LEEME.txt:20 tools/verify_apt_critical_removals.py:7,134
+  test: tests/test_apt_guardia.py:8,33 tests/test_bb_root_manifest.py:392
+## tasks/evidence/SWARM-LUNA-FORUM-2026-10-02/bb_forum_fetch.py 107
+  doc: docs/evaluacion_verificadores_foro_2026-11-01.md:53
+  test: tests/test_bb_forum_collectors.py:33,131
+## tasks/evidence/SWARM-LUNA-FORUM-2026-10-02/bb_forum_inventory.py 77
+  doc: docs/evaluacion_verificadores_foro_2026-11-01.md:54
+  test: tests/test_bb_forum_collectors.py:94,132
+## tools/__init__.py 2
+  prod: temis.json:320 tools/inventario.py:22 tools/panic.py:51
+  doc: docs/PANIC.md:248
+  test: tests/test_fila_reloj_acotada.py:47 tests/test_inventario.py:61,203,205
+## tools/_backend_arch_container_probe.py 116
+  prod: tools/backend_arch_manifest.py:195
+  doc: SPEC.md:215
+  test: tests/test_backend_arch_manifest.py:173
+## tools/accion_termica.py 217
+  prod: tools/aviso_termico.py:36
+  doc: DECISIONS.md:251,603,607 SPEC.md:148,236 docs/OWNERSHIP.md:9
+  test: tests/fixtures/datos_privados_baseline.json:41 tests/test_accion_termica.py:8 tests/test_cobertura_efectos_b.py:22 tests/test_sin_datos_privados.py:108
+## tools/apt_arm64_evidence.py 134
+  prod: tools/forum_finding.py:32
+  doc: SPEC.md:275
+  test: tests/test_apt_arm64_evidence.py:10 tests/test_closure_hardware.py:18
+## tools/apt_sources.py 582
+  prod: tools/hardware_evidence.py:99 tools/verify_apt_sources_closure.py:19
+  doc: SPEC.md:250
+  test: tests/fixtures/firmware-signed-repository/README.md:5 tests/test_apt_sources.py:11,386,410,436 tests/test_verify_apt_sources_closure.py:16
+## tools/atom_gpu_telemetry.py 1977
+  prod: adopted/systemd-user/atom-gpu-telemetry.service:11 bin/bb:19,313,643,1671 bin/bb-usable:238 enable-privileged.sh:431 temis.json:321 tools/aviso_termico.py:4 tools/calibra_calor.py:2,45 tools/portero.py:620,624 tools/ultimo_aliento.py:8,42,102,478
+  host: HOST:~/.config/systemd/user/atom-gpu-telemetry.service:11 HOST:~/.config/systemd/user/default.target.wants/atom-gpu-telemetry.service:11
+  doc: DECISIONS.md:578,603,609 README.md:179 SPEC.md:100,139,140,155 docs/OWNERSHIP.md:9 docs/regulador-termico.md:70
+  test: tests/conftest.py:38 tests/test_1358_telemetria.py:3,221 tests/test_atom_gpu_telemetry.py:1,14,390,406 tests/test_atom_gpu_telemetry_bb.py:3,23 tests/test_auditoria_bb_regresiones.py:18 tests/test_bb_bash.py:1022,1031,1045,1334 tests/test_calibra_calor.py:17 tests/test_debt_registration_controls.py:727,748,1040 tests/test_incident_report.py:547 tests/test_mitigacion_solo_con_carga.py:35 tests/test_portero_efectos.py:187,206,218,219 tests/test_presupuesto_termico.py:38 tests/test_regulador_termico.py:13 tests/test_thermal_cpu_attribution.py:1 tests/test_thermal_load_hysteresis.py:1
+## tools/atribucion_enjambre.py 228
+  prod: bin/bb:3754
+  doc: DECISIONS.md:282 SPEC.md:300
+  test: tests/test_atribucion_enjambre.py:1,13,163
+## tools/aviso_earlyoom.py 170
+  prod: rust/ops/earlyoom.rs:1,13 tools/guardia_gpu.py:27
+  doc: SPEC.md:241
+  test: tests/test_aviso_earlyoom.py:1,8,96
+## tools/aviso_gpu_reset.py 190
+  prod: adopted/systemd-user/bb-aviso-gpu-reset.service:3 systemd/bb-aviso-gpu-reset.service:3 systemd/bb-boot-audit.service:10
+  host: HOST:~/.config/systemd/user/bb-aviso-gpu-reset.service:3
+  doc: SPEC.md:235,399
+  test: tests/test_aviso_gpu_reset.py:7
+## tools/aviso_termico.py 220
+  prod: rust/watch/thermal.rs:633 tools/accion_termica.py:4 tools/aviso_gpu_reset.py:24 tools/reloj_atascado.py:44
+  doc: DECISIONS.md:607 SPEC.md:234,236
+  test: tests/test_atom_gpu_telemetry.py:1493 tests/test_aviso_termico.py:8 tests/test_cobertura_efectos_b.py:23,197,201
+## tools/backend_arch_manifest.py 231
+  prod: tools/_backend_arch_container_probe.py:1
+  doc: SPEC.md:215
+  test: tests/test_backend_arch_manifest.py:16,429,431
+## tools/bb_oci_runtime.py 365
+  prod: tools/portero_docker_lab.sh:3,35
+  doc: SPEC.md:288,289
+  test: tests/test_bb_oci_runtime.py:1,28,31 tests/test_cobertura_efectos_a.py:28,530,534
+## tools/bb_root_manifest.py 222
+  prod: adopted/pendiente-de-despliegue/LEEME.txt:4,8,12,18 bin/bb:3166 temis.json:322 tools/reloj_atascado.py:451
+  doc: SPEC.md:215 docs/GB10-MECHANISMS-AND-METHOD-2026-10.md:76,77 docs/OWNERSHIP.md:11
+  test: tests/test_bb_bash.py:2187 tests/test_bb_root_manifest.py:1,24,44
+## tools/bb_root_run.py 340
+  prod: adopted/pendiente-de-despliegue/LEEME.txt:3 temis.json:323 tools/bb_root_manifest.py:39,46 tools/reloj_atascado.py:45
+  doc: README.md:104 SPEC.md:215 docs/OWNERSHIP.md:11
+  test: tests/test_apt_guardia.py:25 tests/test_bb_root_manifest.py:25 tests/test_bb_root_run.py:24 tests/test_reloj_atascado.py:17
+## tools/boton_rojo.py 673
+  prod: adopted/boton-rojo-keep.txt:1 tools/panic.py:5,21,44,51 tools/punto_restauracion.py:32,55
+  doc: SPEC.md:311,312 docs/PANIC.md:108,248
+  test: tests/test_boton_rojo.py:1,27 tests/test_config_privacidad.py:6 tests/test_panic.py:30
+## tools/calibra_calor.py 343
+  prod: bin/bb:3753
+  doc: SPEC.md:300
+  test: tests/test_calibra_calor.py:1,18 tests/test_cobertura_g3_bordes.py:47
+## tools/calibra_latencia_x.py 338
+  doc: SPEC.md:206,476
+  test: tests/test_calibra_latencia_x.py:1,22 tests/test_debt_registration_controls.py:1044
+## tools/calibra_psi.py 542
+  prod: bin/bb:1985 bin/bb-guardia-proceso:76 bin/bb-usable:74,129 tools/control_racha.py:13,62,157
+  doc: README.md:335 SPEC.md:207,472
+  test: tests/test_bb_usable.py:107 tests/test_calibra_psi.py:1,18,19,304 tests/test_control_racha.py:346 tests/test_debt_registration_controls.py:1048
+## tools/calibra_techo_slice.py 233
+  doc: DECISIONS.md:87 SPEC.md:224
+  test: tests/test_calibra_techo_slice.py:1,30 tests/test_debt_registration_controls.py:1052
+## tools/canario_motor.py 177
+  prod: bin/bb:3747 systemd/bb-canario-motor.service:8
+  host: HOST:~/.config/systemd/user/bb-canario-motor.service:8
+  doc: SPEC.md:300
+  test: tests/test_canario_motor.py:12,153 tests/test_cobertura_grupo4_entrypoints.py:33
+## tools/capture_io.py 61
+  prod: temis.json:324 tools/control_racha.py:61 tools/forum_finding.py:10 tools/hardware_evidence.py:9 tools/host_diagnostics.py:16 tools/incident_report.py:41,43 tools/marca_diagnostico.py:13 tools/nvme_readonly.py:15 tools/provider_trace.py:24 tools/update_boot_coherence.py:25 tools/update_drm_coherence.py:30 tools/verify_apt_sources_closure.py:20 tools/verify_cgroup_repro.py:12 tools/verify_clock_cap_tradeoff.py:11 tools/verify_cpu_pin_ab.py:55 tools/verify_gpu_clock_cap_ab.py:17 tools/verify_memory_saver.py:15 tools/verify_telemetry_dispositions.py:9 tools/verify_usb_hid_postupdate.py:12 tools/verify_wifi_isolation.py:15
+  doc: SPEC.md:271
+  test: tests/test_nvme_readonly.py:273,306,347,404 tests/test_runtime_capture_io.py:8 tests/test_workload_restart_containment.py:167,175,260,298
+## tools/cgroup_repro.py 349
+  prod: temis.json:325
+  doc: SPEC.md:227
+  test: tests/test_cgroup_repro.py:11,77,375,387 tests/test_closure_kernel.py:797,910 tests/test_debt_registration_controls.py:27
+## tools/chat_sse_capture.py 314
+  doc: SPEC.md:253
+  test: tests/test_chat_sse_capture.py:7,111,169
+## tools/control_racha.py 260
+  prod: tools/calibra_psi.py:202
+  doc: SPEC.md:208,472
+  test: tests/test_control_racha.py:1,23,133,198 tests/test_debt_registration_controls.py:1004,1058
+## tools/cuda_integrity.py 241
+  prod: temis.json:326
+  doc: SPEC.md:248
+  test: tests/test_cuda_integrity_cli.py:14,161,170,251 tests/test_debt_registration_controls.py:27,89,104,193 tests/test_memory_capture_and_cuda_integrity.py:9,332
+## tools/dmem_monitor.py 94
+  prod: rust/ops/dmem.rs:1 systemd/bb-daily.service:7 tools/dmem_reconstruye.sh:3
+  doc: SPEC.md:304
+  test: tests/test_cobertura_efectos_a.py:29,440 tests/test_dmem_monitor.py:3
+## tools/dmem_tope.py 181
+  prod: bin/bb:2876 rust/ops/dmem.rs:1,15
+  backlog: tasks/backlog/FEATURE-DMEM-PRIORIDAD-Y-AVISO-01.md:41
+  doc: README.md:450 SPEC.md:291,469 docs/OWNERSHIP.md:8
+  test: tests/test_dmem_tope.py:11,366
+## tools/energia_acumulada.py 146
+  prod: tools/estado_externo.py:25
+  doc: SPEC.md:264
+  test: tests/test_energia_acumulada.py:6
+## tools/entrega_cosecha_foro.py 148
+  doc: SPEC.md:303
+  test: tests/test_cobertura_g3_bordes.py:53,55 tests/test_entrega_cosecha_foro.py:11,130
+## tools/estado_externo.py 262
+  prod: systemd/bb-estado-externo.service:13
+  host: HOST:~/.config/systemd/user/bb-estado-externo.service:13
+  doc: SPEC.md:265 docs/OWNERSHIP.md:10
+  test: tests/test_estado_externo.py:10
+## tools/etapas_arranque.py 247
+  prod: adopted/system-units/user@.service.d/bb-etapa.conf:3 adopted/systemd-user/bb-reboot-verdict.service:9,13 systemd/bb-reboot-verdict.service:9,13 tools/panic.py:52 tools/reboot_verdict.py:58,112
+  host: HOST:~/.config/systemd/user/bb-reboot-verdict.service:9,13
+  doc: SPEC.md:308 adopted/system-units/LEEME-etapas.md:95,100 docs/PANIC.md:248
+  test: tests/test_etapas_arranque.py:1,23,265,412 tests/test_observadores_e2e.py:222 tests/test_reboot_verdict.py:739
+## tools/forum_finding.py 222
+  prod: tools/hardware_evidence.py:156,159 tools/verify_forum_finding.py:11
+  doc: SPEC.md:272
+  test: tests/test_closure_hardware.py:16 tests/test_forum_finding.py:1,14 tests/test_hardware_reader_safety.py:9 tests/test_update_boot_coherence.py:12 tests/test_update_drm_coherence.py:12
+## tools/gpumem.py 161
+  prod: NOTICE:77 bin/bb:3744 rust/ops/gpumem.rs:1 rust/ops/main.rs:147 tools/gpumem_historial.py:4,30 tools/mapa_memoria.py:17,31,54,93
+  doc: SPEC.md:297,298 data/dmem/README.md:22
+  test: tests/test_cobertura_grupo4_entrypoints.py:40 tests/test_gpumem.py:12
+## tools/gpumem_historial.py 154
+  prod: rust/ops/gpumem.rs:1,12
+  doc: SPEC.md:300,471
+  test: tests/test_cobertura_g3_bordes.py:17,39 tests/test_gpumem_historial.py:10
+## tools/gpuoom_bb.py 215
+  prod: NOTICE:35 data/procesos_protegidos.json:2 rust/watch/gpuoom.rs:183
+  doc: DECISIONS.md:326 SPEC.md:243 suspended/MANIFIESTO.md:87,90
+  test: tests/test_cobertura_efectos_a.py:30 tests/test_gpuoom_bb.py:8 tests/test_procesos_protegidos.py:27
+## tools/guardia_gpu.py 132
+  prod: systemd/bb-guardia-gpu.service:7
+  host: HOST:~/.config/systemd/user/bb-guardia-gpu.service:7 HOST:~/.config/systemd/user/default.target.wants/bb-guardia-gpu.service:7
+  doc: SPEC.md:242
+  test: tests/test_guardia_gpu.py:1,5
+## tools/guardia_termico_predictivo.py 211
+  prod: NOTICE:74 rust/watch/thermal.rs:26 systemd/bb-vigilante-termico.service:7 tools/reloj_atascado.py:46
+  doc: SPEC.md:296
+  test: tests/test_cobertura_grupo4_residuos.py:16,105 tests/test_guardia_termico_predictivo.py:12
+## tools/hallazgo.py 267
+  prod: tools/hid_inventario.py:113 tools/incident_report.py:40 tools/monitor_distros.py:25 tools/panic.py:53 tools/reboot_verdict.py:112
+  doc: SPEC.md:142,233 docs/PANIC.md:248
+  test: tests/fixtures/datos_privados_baseline.json:42 tests/test_cobertura_grupo4_residuos.py:17 tests/test_hallazgo.py:10 tests/test_monitor_distros.py:13 tests/test_sin_datos_privados.py:109
+## tools/hardware_evidence.py 171
+  prod: tools/verify_forum_finding.py:10
+  doc: SPEC.md:273
+  test: tests/test_closure_hardware.py:11 tests/test_cobertura_g3_hardware.py:17 tests/test_hardware_apt_route.py:6
+## tools/hid_inventario.py 167
+  prod: bin/bb:3751
+  doc: SPEC.md:300
+  test: tests/test_cobertura_g3_bordes.py:63 tests/test_hid_inventario.py:1,8
+## tools/hitos_incidente.py 315
+  prod: tools/verify_cgroup_plan.py:20,741
+  doc: README.md:193 SPEC.md:221
+  test: tests/test_1358_hitos_nvrm.py:13,14,17
+## tools/host_diagnostics.py 947
+  prod: temis.json:328 tools/apt_sources.py:17 tools/huella_host.py:29 tools/kernel_capture.py:9 tools/thermal_coverage.py:13
+  doc: SPEC.md:251
+  test: tests/test_boot_storage_inventory.py:11,278,299,312 tests/test_debt_registration_controls.py:29,88 tests/test_device_inventory.py:8 tests/test_host_diagnostics.py:15,205,211,222 tests/test_network_inventory.py:11
+## tools/huella_host.py 656
+  prod: bin/bb:3746 systemd/bb-huella.service:7
+  host: HOST:~/.config/systemd/user/bb-huella.service:7
+  doc: SPEC.md:300
+  test: tests/test_cobertura_grupo4_entrypoints.py:46 tests/test_huella_host.py:13
+## tools/incident_report.py 1638
+  prod: bin/bb:772,1695,3730 tools/thermal_coverage.py:14
+  backlog: tasks/backlog/DEBT-CORRER-FIELDIAG-EN-ESTA-ATOM-01.md:12,28
+  doc: DECISIONS.md:371 SPEC.md:183,232
+  test: tests/fixtures/datos_privados_baseline.json:43 tests/test_fragmentacion_memoria.py:7,117,134,175 tests/test_incident_report.py:11 tests/test_incident_report_cobertura.py:1,12,404 tests/test_reloj_atascado.py:18 tests/test_sin_datos_privados.py:110
+## tools/interruptores.py 56
+  prod: bin/bb-usable:876,987 rust/ops/common.rs:49 rust/usable/confinado.rs:462 rust/watch/thermal.rs:79 tools/aviso_earlyoom.py:25 tools/canario_motor.py:26 tools/dmem_tope.py:28 tools/gpumem_historial.py:30 tools/gpuoom_bb.py:29 tools/guardia_gpu.py:27 tools/guardia_termico_predictivo.py:25 tools/huella_host.py:29 tools/limita_cuda.py:9,24 tools/medidor_energia.py:38 tools/monitor_distros.py:25 tools/observador_ping.py:46 tools/panic.py:54 tools/portero.py:24,101,103 tools/punto_restauracion.py:542 tools/reloj_atascado.py:44 tools/vigilante_memavail.py:31
+  doc: SPEC.md:239,312 docs/PANIC.md:248
+  test: tests/test_admision_holgura_real.py:21 tests/test_atasco_confinado.py:72 tests/test_bb_bash.py:2626 tests/test_canario_motor.py:145,156 tests/test_cobertura_efectos_a.py:31,117,545 tests/test_cobertura_grupo4_entrypoints.py:36 tests/test_cobertura_grupo4_residuos.py:98 tests/test_cobertura_grupo4_vigilante.py:119,131 tests/test_dmem_tope.py:11,117,184,190 tests/test_gpuoom_bb.py:9,257,258,285 tests/test_limita_cuda.py:5,65 tests/test_medidor_energia.py:11 tests/test_monitor_distros.py:13 tests/test_panic.py:236,594,597 tests/test_portero.py:710,719,725,726 tests/test_vigilante_memavail.py:3
+## tools/inventario.py 158
+  prod: bin/bb:2990 temis.json:164 tools/ultimo_aliento.py:291,294
+  doc: SPEC.md:169,225,474
+  test: tests/fixtures/datos_privados_baseline.json:44 tests/test_debt_registration_controls.py:363,384,1062 tests/test_inventario.py:1,15 tests/test_sin_datos_privados.py:91 tests/test_ultimo_aliento.py:356
+## tools/json_schema_subset.py 154
+  doc: SPEC.md:274
+  test: tests/test_json_schema_subset.py:6
+## tools/kernel_capture.py 180
+  prod: tools/verify_memory_saver.py:108 tools/verify_netconsole.py:20
+  doc: SPEC.md:244
+  test: tests/test_closure_kernel.py:1003,1133 tests/test_kernel_capture.py:5
+## tools/limita_cuda.py 119
+  prod: NOTICE:71 bin/bb:3742
+  doc: SPEC.md:291
+  test: tests/test_cobertura_efectos_a.py:31,367 tests/test_limita_cuda.py:5
+## tools/mapa_memoria.py 166
+  prod: bin/bb-usable:405,792,804,820 tools/portero.py:68,101,104,1146 tools/vigilante_memavail.py:10,31,259,278
+  doc: SPEC.md:298
+  test: tests/test_mapa_memoria_al_actuar.py:26,59,182,208 tests/test_mapa_memoria_colapso.py:69,85,103,123
+## tools/marca_diagnostico.py 128
+  prod: bin/bb:3740
+  doc: SPEC.md:166
+  test: tests/test_marca_diagnostico.py:13,19,43,75
+## tools/medidor_energia.py 164
+  prod: rust/ops/energia.rs:1,14 rust/ops/main.rs:225 tools/panic.py:53 tools/reboot_verdict.py:112 tools/testigo/bb_testigo.py:76
+  doc: README.md:101 SPEC.md:300,394 docs/OWNERSHIP.md:10 docs/PANIC.md:248 tools/testigo/LEEME.md:295
+  test: tests/test_medidor_energia.py:1,12,143 tests/test_medidor_energia_auth.py:13
+## tools/memory_profile.py 134
+  prod: temis.json:329 tools/apt_sources.py:18 tools/cgroup_repro.py:22,26,315 tools/recipe_memory.py:14,62
+  doc: SPEC.md:245
+  test: tests/test_cgroup_repro.py:448,455 tests/test_memory_capture_and_cuda_integrity.py:9,189,196
+## tools/modulo_nvidia_registro.py 135
+  prod: adopted/systemd-user/bb-modulo-nvidia-registro.service:3 systemd/bb-boot-audit.service:8 systemd/bb-modulo-nvidia-registro.service:3 tools/panic.py:52 tools/punto_restauracion.py:56 tools/reboot_verdict.py:93,140
+  host: HOST:~/.config/systemd/user/bb-modulo-nvidia-registro.service:3
+  doc: SPEC.md:229,400 docs/PANIC.md:248
+  test: tests/test_modulo_nvidia_registro.py:8
+## tools/monitor_distros.py 124
+  prod: bin/bb:3750 systemd/bb-monitor-distros.service:7
+  host: HOST:~/.config/systemd/user/bb-monitor-distros.service:7
+  doc: SPEC.md:300
+  test: tests/test_cobertura_g3_bordes.py:72 tests/test_monitor_distros.py:1,14
+## tools/motor_caidas.py 181
+  prod: bin/bb:1862,1864 bin/bb-vigilante-motor:30 tools/motor_solicitudes.py:25
+  doc: SPEC.md:202
+  test: tests/test_bb_vigilante_motor.py:361 tests/test_motor_caidas.py:1,9,196 tests/test_motor_solicitudes.py:14
+## tools/motor_solicitudes.py 345
+  prod: bin/bb-vigilante-motor:34,59
+  doc: SPEC.md:199,201
+  test: tests/fixtures/datos_privados_baseline.json:45 tests/test_motor_solicitudes.py:1,15 tests/test_sin_datos_privados.py:92
+## tools/muestreo_1s.py 195
+  prod: config/muestreo.env.example:1 tools/atom_gpu_telemetry.py:97
+  doc: SPEC.md:310,416 docs/INFORME-PUNTOS-CIEGOS-2026-11-02.md:46
+  test: tests/test_gpu_calidad.py:3 tests/test_muestreo_1s.py:1,11,13
+## tools/netconsole_marker.py 84
+  prod: tools/verify_netconsole.py:21
+  doc: SPEC.md:257
+  test: tests/test_closure_kernel.py:1768,1819,1925 tests/test_closure_netconsole_edges.py:304 tests/test_netconsole_marker.py:3,48,66,95
+## tools/nombra_victimas.py 293
+  doc: SPEC.md:205
+  test: tests/test_debt_registration_controls.py:1068 tests/test_nombra_victimas.py:1,16
+## tools/nvme_readonly.py 213
+  doc: SPEC.md:255
+  test: tests/test_nvme_readonly.py:11,75,94,322
+## tools/observador_ping.py 400
+  prod: adopted/nas/bb-ping-atom.sh:25 adopted/systemd-user/bb-reboot-verdict.service:14 systemd/bb-observador-ping-sync.service:7 systemd/bb-observador-ping.service:7 systemd/bb-reboot-verdict.service:14 tools/panic.py:53 tools/reboot_verdict.py:112
+  host: HOST:~/.config/systemd/user/bb-reboot-verdict.service:14
+  doc: SPEC.md:300 docs/PANIC.md:248 tools/testigo/LEEME.md:219
+  test: tests/test_observador_ping.py:1,14,189,278 tests/test_observadores_e2e.py:34 tests/test_trae_testigo_incremental.py:7
+## tools/openclaw_contract.py 240
+  doc: SPEC.md:254
+  test: tests/test_openclaw_contract.py:9
+## tools/origen_proceso.py 713
+  prod: NOTICE:11,22 bin/bb:658,852,2987 bin/bb-usable:383,384 tools/mapa_memoria.py:28 tools/reloj_atascado.py:47 tools/vigilante_memavail.py:9,31
+  doc: SPEC.md:204
+  test: tests/test_cobertura_efectos_b.py:24 tests/test_cobertura_efectos_c.py:12 tests/test_mapa_memoria_al_actuar.py:428 tests/test_origen_proceso.py:1,21
+## tools/panic.py 209
+  prod: bin/bb:3732 bin/panic:7 rust/disco/crash_trend.rs:178 tools/boton_rojo.py:4 tools/kernel_capture.py:17 tools/reboot_verdict.py:345,1332,1422
+  doc: SPEC.md:312,314,315 docs/PANIC.md:248,326
+  test: tests/disco_vigilante.rs:710 tests/test_bb_root_manifest.py:634,642 tests/test_boton_rojo.py:5,28 tests/test_config_privacidad.py:49,51,55 tests/test_panic.py:1,31,584,608
+## tools/portero.py 1529
+  prod: bin/bb:3741 data/cargas_externas.json:2 systemd/bb-portero.service:3,9 tools/mapa_memoria.py:7,28
+  host: HOST:~/.config/systemd/user/bb-portero.service:3,9 HOST:~/.config/systemd/user/default.target.wants/bb-portero.service:3,9
+  doc: DECISIONS.md:396 SPEC.md:238,298 docs/OWNERSHIP.md:8
+  test: tests/test_admision_holgura_real.py:22,190 tests/test_escalera_ceder.py:7 tests/test_mapa_memoria_al_actuar.py:4,27,435 tests/test_portero.py:16,374,439,494 tests/test_portero_caracterizacion_suite.py:5,19 tests/test_portero_clase_trabajo_ajeno.py:16 tests/test_portero_efectos.py:29,80,817,843 tests/test_portero_holgura_trabajo.py:13 tests/test_portero_log_rotacion.py:20,146 tests/test_portero_observar_costo.py:13
+## tools/preflight.py 202
+  prod: temis.json:330 tools/backend_arch_manifest.py:6,156 tools/forum_finding.py:9 tools/reloj_atascado.py:379 tools/update_boot_coherence.py:5,24 tools/update_drm_coherence.py:29 tools/verify_apt_critical_removals.py:24
+  doc: SPEC.md:249
+  test: tests/test_backend_arch_manifest.py:17 tests/test_forum_finding.py:15 tests/test_preflight.py:9,131,138,146 tests/test_update_boot_coherence.py:12 tests/test_update_drm_coherence.py:12
+## tools/presupuesto_memoria.py 538
+  prod: adopted/system-config/etc_systemd_system_system.slice.d_99-blackbox.conf:5 bin/bb:2132,2142,2144 tools/bb_oci_runtime.py:75
+  host: HOST:/etc/systemd/system/system.slice.d/99-blackbox.conf:5
+  doc: SPEC.md:223
+  test: tests/test_debt_registration_controls.py:1072 tests/test_presupuesto_memoria.py:1,22
+## tools/provider_trace.py 235
+  prod: temis.json:331 tools/forum_finding.py:104,126
+  doc: SPEC.md:261
+  test: tests/test_debt_registration_controls.py:26,923 tests/test_forum_finding.py:15,187 tests/test_hardware_reader_safety.py:9 tests/test_provider_trace.py:11,14,74,201
+## tools/punto_restauracion.py 639
+  prod: adopted/pendiente-de-despliegue/LEEME.txt:35 adopted/pendiente-de-despliegue/etc_systemd_system_bb-arranque-ok.service:3,9 adopted/pendiente-de-despliegue/etc_systemd_system_bb-punto-restauracion.service:3,11 systemd/bb-arranque-ok.service:3,9 systemd/bb-punto-restauracion.service:3,11 tools/panic.py:12,45,51
+  doc: SPEC.md:313,316,317 docs/PANIC.md:248
+  test: tests/test_config_privacidad.py:51 tests/test_opt_in_captura.py:690 tests/test_panic.py:1,32,560,584
+## tools/read_integrity.py 160
+  doc: SPEC.md:260
+  test: tests/test_read_integrity.py:12,225,234,238
+## tools/reboot_ledger.py 152
+  prod: bin/bb:2419 tools/calibra_calor.py:46 tools/panic.py:52 tools/punto_restauracion.py:58 tools/reboot_verdict.py:112
+  doc: SPEC.md:231 audit/sessions/2026-11-21-DEBT-REBOOTS-JSONL-DOS-FILAS-ERRONEAS-SIN-CORRECCION-01.md:5 docs/PANIC.md:248 docs/PLAN-RUST.md:11 docs/archive/HANDOFF.md:3
+  test: tests/test_reboot_ledger.py:7
+## tools/reboot_verdict.py 1593
+  prod: adopted/systemd-user/bb-reboot-verdict.service:3,17 bin/bb:3731 systemd/bb-boot-audit.service:9 systemd/bb-reboot-verdict.service:3,17 tools/aviso_gpu_reset.py:24 tools/calibra_calor.py:7 tools/hallazgo.py:193,224 tools/incident_report.py:42 tools/modulo_nvidia_registro.py:7 tools/panic.py:52 tools/punto_restauracion.py:57
+  host: HOST:~/.config/systemd/user/bb-reboot-verdict.service:3,17
+  doc: SPEC.md:138,184,230,398 docs/OWNERSHIP.md:7 docs/PANIC.md:248
+  test: tests/test_observadores_e2e.py:34 tests/test_reboot_verdict.py:11,13,351,367 tests/test_sin_datos_privados.py:14
+## tools/recipe_memory.py 90
+  doc: SPEC.md:246
+  test: tests/test_diagnostic_admission_prototypes.py:7,44,58
+## tools/reclaim_ventana.py 157
+  prod: bin/bb:206
+  doc: SPEC.md:224
+  test: tests/test_reclaim_app_slice.py:15 tests/test_reclaim_ventana.py:1,14
+## tools/recovery_profile.py 75
+  prod: bin/bb:3729 tools/kernel_capture.py:10
+  doc: SPEC.md:228
+  test: tests/test_recovery_profile.py:7
+## tools/regulador_termico.py 592
+  doc: SPEC.md:237 docs/regulador-termico.md:41
+  test: tests/test_regulador_termico.py:12,339,354,377
+## tools/reloj_atascado.py 743
+  prod: NOTICE:81 bin/bb:3745 systemd/bb-reloj-arranque.service:7
+  host: HOST:~/.config/systemd/user/bb-reloj-arranque.service:7
+  backlog: tasks/backlog/FEATURE-RELOJ-PRUEBA-CALENTAMIENTO-ANTES-DE-MEDIR-01.md:13,24,78
+  doc: DECISIONS.md:579 SPEC.md:300 docs/GB10-MECHANISMS-AND-METHOD-2026-10.md:14 docs/OWNERSHIP.md:9
+  test: tests/test_cobertura_grupo4_entrypoints.py:56 tests/test_reloj_atascado.py:19,1079,1122,1275
+## tools/runtime_provenance.py 259
+  doc: SPEC.md:252
+  test: tests/test_runtime_provenance.py:9
+## tools/scan_samples.py 293
+  prod: bin/bb:1124,1141
+  doc: SPEC.md:222
+  test: tests/test_auditoria_bb_regresiones.py:19 tests/test_scan_samples.py:13,195,202,216
+## tools/service_probe.py 59
+  prod: bin/bb:396
+  doc: SPEC.md:220
+  test: tests/test_1358_servicio_clock.py:17,62,63,74
+## tools/techo_memoria.py 98
+  prod: bin/bb:3755
+  doc: SPEC.md:194
+  test: tests/test_techo_memoria.py:1,17,118
+## tools/testigo/bb_alarma.py 138
+  test: tests/test_alarma.py:1,12,13
+## tools/testigo/bb_testigo.py 1157
+  prod: tools/medidor_energia.py:21,55 tools/observador_ping.py:17 tools/reboot_verdict.py:49
+  doc: docs/OWNERSHIP.md:10 tools/testigo/LEEME.md:7,34,46,57
+  test: tests/test_estado_externo.py:64 tests/test_medidor_energia_auth.py:14,107 tests/test_observador_ping.py:287 tests/test_observadores_e2e.py:7,35 tests/test_testigo.py:1,24,408,433 tests/test_testigo_rtt_icmp.py:7
+## tools/testigo/bb_wol.py 71
+  test: tests/test_bb_wol.py:1,11,12 tests/test_config_privacidad.py:7
+## tools/thermal_coverage.py 218
+  prod: tools/verify_clock_cap_tradeoff.py:129
+  doc: SPEC.md:247 docs/GB10-MECHANISMS-AND-METHOD-2026-10.md:16,95
+  test: tests/test_diagnostic_admission_prototypes.py:7,108,118,128 tests/test_fan_rpm.py:14,122
+## tools/ultimo_aliento.py 739
+  prod: systemd/bb-ultimo-aliento.service:3,11 tools/boton_rojo.py:15 tools/panic.py:53 tools/reboot_verdict.py:62,112,587
+  host: HOST:/etc/systemd/system/bb-ultimo-aliento.service:3,11 HOST:/etc/systemd/system/multi-user.target.wants/bb-ultimo-aliento.service:3,11
+  doc: DECISIONS.md:471 SPEC.md:176,306 docs/OWNERSHIP.md:7 docs/PANIC.md:248
+  test: tests/captura_observacion.rs:203 tests/fixtures/captura_observacion/criterios.md:8,26 tests/test_observadores_e2e.py:5,34,129,215 tests/test_reboot_verdict.py:12,925,975 tests/test_ultimo_aliento.py:21,439,461,466
+## tools/update_boot_coherence.py 261
+  prod: tools/forum_finding.py:213 tools/update_drm_coherence.py:4,31
+  doc: DECISIONS.md:421 SPEC.md:272 docs/evaluacion_verificadores_foro_2026-11-01.md:63
+  test: tests/test_update_boot_coherence.py:13
+## tools/update_drm_coherence.py 344
+  prod: tools/forum_finding.py:218
+  doc: SPEC.md:272 docs/evaluacion_verificadores_foro_2026-11-01.md:63
+  test: tests/test_update_drm_coherence.py:13
+## tools/ventana_gpu.py 172
+  prod: systemd/bb-daily.service:9
+  doc: SPEC.md:307
+  test: tests/test_ventana_gpu.py:5
+## tools/verifica_cosecha_foro.py 228
+  prod: tools/entrega_cosecha_foro.py:116
+  doc: SPEC.md:299
+  test: tests/test_verifica_cosecha_foro.py:10,290
+## tools/verifica_proveedor_gpu.py 116
+  prod: bin/bb:3752 tools/reloj_atascado.py:48
+  doc: SPEC.md:300
+  test: tests/test_cobertura_grupo4_entrypoints.py:17,86,93 tests/test_verifica_proveedor_gpu.py:7,9
+## tools/verify_apt_critical_removals.py 225
+  prod: adopted/pendiente-de-despliegue/LEEME.txt:20,22 adopted/pendiente-de-despliegue/usr_local_sbin_bb-apt-guardia:23 adopted/root-scripts/apt-guardia-instalar.sh:115 data/apt-paquetes-criticos.txt:4 temis.json:332
+  doc: SPEC.md:249
+  test: tests/test_apt_guardia.py:26,618,620 tests/test_debt_registration_controls.py:28,311
+## tools/verify_apt_sources_closure.py 1112
+  prod: tools/hardware_evidence.py:132
+  doc: SPEC.md:276
+  test: tests/test_hardware_apt_route.py:31 tests/test_verify_apt_sources_closure.py:16,172
+## tools/verify_cgroup_plan.py 935
+  doc: DECISIONS.md:345 SPEC.md:277
+  test: tests/test_closure_kernel.py:10,11,12,13 tests/test_closure_kernel_selectors.py:9
+## tools/verify_cgroup_repro.py 147
+  prod: tools/verify_cgroup_plan.py:21
+  doc: SPEC.md:258
+  test: tests/test_closure_kernel.py:15 tests/test_verify_cgroup_repro.py:13,150,231
+## tools/verify_clases_memoria.py 111
+  doc: SPEC.md:291
+  test: tests/test_verify_clases_memoria.py:8,113
+## tools/verify_clock_cap_tradeoff.py 171
+  prod: temis.json:395,407 tools/hardware_evidence.py:128
+  doc: DECISIONS.md:536,613 SPEC.md:278
+  test: tests/test_clock_tradeoff_composed_pass.py:17 tests/test_clock_tradeoff_observation_semantics.py:8 tests/test_closure_hardware.py:15 tests/test_debt_registration_controls.py:1115 tests/test_fila_reloj_acotada.py:48 tests/test_hardware_reader_safety.py:10 tests/test_reloj_verificador_limites.py:11
+## tools/verify_cpu_pin_ab.py 295
+  doc: SPEC.md:279
+  test: tests/test_verify_cpu_pin_ab.py:14,171
+## tools/verify_forum_finding.py 36
+  doc: SPEC.md:280
+  test: tests/test_closure_hardware.py:17 tests/test_cobertura_efectos_c.py:13 tests/test_cobertura_g3_hardware.py:18,412 tests/test_hardware_apt_route.py:7
+## tools/verify_forum_pstore.py 144
+  prod: tools/forum_finding.py:95
+  doc: SPEC.md:281
+  test: tests/test_closure_kernel.py:16,1431,1993,2048
+## tools/verify_gpu_clock_cap_ab.py 438
+  prod: pyrightconfig.hardware.json:1 temis.json:396,407 tools/hardware_evidence.py:111 tools/verify_clock_cap_tradeoff.py:10
+  doc: SPEC.md:282
+  test: tests/test_clock_tradeoff_composed_pass.py:18 tests/test_closure_hardware.py:14 tests/test_cobertura_g3_hardware.py:19 tests/test_fila_reloj_acotada.py:52,158,159 tests/test_gpu_capture_invariants.py:9 tests/test_hardware_cli_entrypoints.py:15 tests/test_hardware_missing_selectors.py:8 tests/test_hardware_reader_command_ownership.py:8 tests/test_hardware_reader_safety.py:10 tests/test_reloj_verificador_limites.py:11
+## tools/verify_memory_saver.py 483
+  prod: tools/hardware_evidence.py:123
+  doc: SPEC.md:283
+  test: tests/test_closure_kernel.py:17,1097,1119,1148 tests/test_memory_saver_readers.py:5
+## tools/verify_netconsole.py 537
+  doc: SPEC.md:284 adopted/opt-in/LEEME.md:83
+  test: tests/test_closure_kernel.py:18,1845,1864,1882 tests/test_closure_kernel_selectors.py:10 tests/test_closure_netconsole_edges.py:7,319
+## tools/verify_rcu_panic_pstore.py 161
+  doc: SPEC.md:285
+  test: tests/test_closure_kernel.py:19,1471,1603,1612 tests/test_closure_kernel_selectors.py:10
+## tools/verify_telemetry_dispositions.py 98
+  doc: SPEC.md:259
+  test: tests/test_verify_telemetry_dispositions.py:9,136,165,179
+## tools/verify_usb_hid_postupdate.py 265
+  prod: pyrightconfig.hardware.json:1 tools/hardware_evidence.py:119
+  doc: SPEC.md:286
+  test: tests/test_closure_hardware.py:13,183 tests/test_cobertura_grupo4_hardware.py:17 tests/test_hardware_cli_entrypoints.py:17 tests/test_hardware_hid_wifi_readers.py:9 tests/test_hardware_missing_selectors.py:9 tests/test_hardware_reader_command_ownership.py:9 tests/test_hardware_reader_safety.py:11 tests/test_usb_hid_admission_invariants.py:7
+## tools/verify_wifi_isolation.py 518
+  prod: pyrightconfig.hardware.json:1 tools/hardware_evidence.py:115 tools/verify_usb_hid_postupdate.py:13
+  doc: SPEC.md:287
+  test: tests/test_closure_hardware.py:12 tests/test_cobertura_grupo4_hardware.py:18 tests/test_hardware_cli_entrypoints.py:16 tests/test_hardware_hid_wifi_readers.py:10 tests/test_hardware_missing_selectors.py:10 tests/test_hardware_reader_command_ownership.py:10 tests/test_hardware_reader_safety.py:11 tests/test_wifi_trial_invariants.py:9
+## tools/vigilante_memavail.py 300
+  prod: data/procesos_protegidos.json:2 data/rangos_memoria.json:2 systemd/bb-vigilante-memavail.service:7 tools/gpuoom_bb.py:29 tools/guardia_gpu.py:4 tools/mapa_memoria.py:7
+  host: HOST:~/.config/systemd/user/bb-vigilante-memavail.service:7 HOST:~/.config/systemd/user/default.target.wants/bb-vigilante-memavail.service:7
+  backlog: tasks/backlog/FEATURE-MEMAVAIL-CULPABLE-CON-GPU-01.md:35
+  doc: DECISIONS.md:326 SPEC.md:240,298
+  test: tests/test_arbitro_prioridad_memoria.py:21,26,170 tests/test_cobertura_efectos_a.py:32,544 tests/test_cobertura_grupo4_vigilante.py:16,129 tests/test_mapa_memoria_al_actuar.py:4,28,430 tests/test_procesos_protegidos.py:27 tests/test_vigilante_memavail.py:3
+## tools/workload_restart_policy.py 116
+  prod: bin/bb-vigilante-motor:22,81
+  doc: SPEC.md:199,256
+  test: tests/test_workload_restart_containment.py:12,13,66,83
