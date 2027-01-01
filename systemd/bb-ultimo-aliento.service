@@ -1,14 +1,13 @@
 [Unit]
 Description=blackbox: ultimo aliento (PSI, memoria, termica y hwmon cada 250 ms, fdatasync cada segundo)
-Documentation=file:/usr/local/lib/blackbox/ultimo_aliento.py
-# Unit de SISTEMA (root): se instala con sudo segun el docstring del modulo; nada la activa sola.
+Documentation=file:/usr/local/bin/captura-observacion
+# SYSTEM unit (root): installed with sudo as FEATURE-RUST-ULTIMO-ALIENTO-01 says; nothing enables it by itself.
 After=local-fs.target
 
 [Service]
 Type=simple
-# El script es una COPIA en /usr/local/lib: un demonio root no ejecuta codigo de un directorio que un usuario escribe.
-# -I: sin sitio de usuario ni directorio actual en sys.path.
-ExecStart=/usr/bin/python3 -I /usr/local/lib/blackbox/ultimo_aliento.py
+# The binary is a COPY in /usr/local/bin: a root daemon does not run code from a directory that a user writes.
+ExecStart=/usr/local/bin/captura-observacion --demonio
 # /var/lib/bb-ultimo-aliento/anillo.bin (4 MiB fijos, sobrevive al corte) y /run/bb-ultimo-aliento/estado_maquina.json
 # (describe ESTE boot). 0755: los consumidores sin privilegios leen los dos.
 StateDirectory=bb-ultimo-aliento
@@ -18,7 +17,6 @@ RuntimeDirectoryMode=0755
 RuntimeDirectoryPreserve=restart
 # Con mlockall(MCL_FUTURE) cada arena de malloc que nace queda bloqueada: una sola arena acota la memoria fija.
 Environment=MALLOC_ARENA_MAX=1
-Environment=PYTHONDONTWRITEBYTECODE=1
 # Testigo externo opcional (`systemctl edit`): Environment=BB_ULTIMO_ALIENTO_UDP=<ip>:<puerto>
 
 # El instrumento no puede ser la victima: el OOM killer no lo elige nunca, y su memoria no se reclama bajo presion.

@@ -94,7 +94,7 @@ pressure):
 | `bb-gateway` | Local inference engine container launcher (`ai-llmlocal.service` via `bb-gateway serve`, isolating `llmlocal` under `bbllmlocal.slice` with JSON config validation and `--dry-run`) plus `canario` loopback health probe. |
 | `bb-watch` | Consolidated guard combining `gpuoom` (non-blocking `/proc/meminfo` + memory PSI OOM guard with `interruptores.json` mode, JSONL audit log, `--daemon` 3s sustained debounce, and strict victim priority: labeled non-protected containers first, `llmlocal` only when critical, protected/desktop processes never) and `thermal` (`bb-watch-thermal.service`: unified reader over `atom_gpu_telemetry.jsonl` / `estado_termico.json` with `/sys/class/thermal` fallback, `notify-send` alerts with dedup/reminder, `app-bb-trabajo.slice` CPU quota throttling with hysteresis, `--recover`, and `--daemon`). |
 
-An offline fixed-slot ring-buffer prototype (`captura-observacion`) also lives under `rust/captura/` for comparison testing; it does not replace the installed service.
+`captura-observacion --demonio` (`rust/captura/`) is the replacement for the 250 ms capture daemon; see FEATURE-ULTIMO-ALIENTO-RUST-ACTIVACION-01 for activation.
 
 ## Hardware, drift, and privilege observability
 

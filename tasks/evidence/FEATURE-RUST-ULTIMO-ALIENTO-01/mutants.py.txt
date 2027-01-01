@@ -1,0 +1,107 @@
+"""Negative controls: apply one mutation at a time to a clean worktree, run the named tests, restore the file.
+
+Usage: HEAVY_JOB=<delfos>/tools/heavy_job.py python3 -I mutants.py.txt <worktree>
+Exits 1 when a mutant survives or could not run, 0 only when every one is caught.
+"""
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+TREE = Path(sys.argv[1]).resolve()
+M, D, U = "rust/captura/main.rs", "rust/captura/daemon.rs", "tools/ultimo_aliento.py"
+
+# label, file, text, replacement, test filter
+MUTANTS = [
+    ("sequence not resumed on restart", M, "Some(found) => seq = seq.max(found + 1),", "Some(_) => seq = 0,", "restart_"),
+    ("sequence reused after failed write", M, "        self.seq += 1;\n        let mut value", "        let mut value", "disk_filling"),
+    ("torn slots not counted", M, "None => torn += 1,", "None => {}", "restart_continues"),
+    ("slot head without seq_end null", M, '{{\\"seq_end\\":null,\\"seq\\":{seq}', '{{\\"seq\\":{seq}', "a_slot_repeats"),
+    ("restart ignores seq_end", M, "(whole && seq <", "(seq <", "a_mix_of_two"),
+    ("restart ignores the position", M, " && seq % SLOT_COUNT == index", "", "impossible_sequence"),
+    ("restart ignores the limit", M, "seq < SEQ_LIMIT / 2 && ", "", "impossible_sequence"),
+    ("reader ignores seq_end", U, '\n                    and dato["seq"] % ranuras == indice and dato.pop("seq_end", dato["seq"]) == dato["seq"]):',
+     ' and dato["seq"] % ranuras == indice):', "a_mix_of_two"),
+    ("reader ignores the position", U, 'dato["seq"] % ranuras == indice and ', "", "impossible_sequence"),
+    ("short write not invalidated", M, 'let _ = file.write_at(b"!", offset);', "", "a_short_write"),
+    ("ring built in place", M, 'with_suffix(path, ".new")', "path.to_path_buf()", "interrupted_creation"),
+    ("blank file rotated into .previo", M, "if !blank(&file)? {", "if true {", "interrupted_creation"),
+    ("invalid ring deleted, not renamed", M, 'fs::rename(path, with_suffix(path, ".previo"))?;', "fs::remove_file(path)?;", "truncated_or_foreign"),
+    ("no flock", M, "libc::LOCK_EX | libc::LOCK_NB", "libc::LOCK_UN", "second_instance"),
+    ("outputs follow links", M, ".custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)", ".custom_flags(libc::O_NONBLOCK)", "through_a_link"),
+    ("output need not be regular", M, "if !file.metadata()?.is_file() {", "if false {", "through_a_link"),
+    ("linked output directory accepted", M, "if !fs::symlink_metadata(&path).map_err(corto)?.is_dir() {", "if false {", "through_a_link"),
+    ("snapshot temporary follows a link", D, "let _ = fs::remove_file(&temporary);\n    let result = OpenOptions::new().write(true).create_new(true)",
+     "let result = OpenOptions::new().write(true).create(true).truncate(true)", "through_a_link"),
+    ("unconfined source reads", D, "Arc::new(move |path| read_confined(&root, path))",
+     "Arc::new(move |path| { let _ = &root; std::fs::read_to_string(path) })", "only_regular_files"),
+    ("unconfined enumeration", M, "let Ok(handle) = open_confined(root, dir, true) else", "let Ok(handle) = File::open(dir) else", "only_regular_files"),
+    ("meminfo unit not required", M, '(Some(number), Some("kB"), None)', "(Some(number), _, None)", "a_meminfo_line"),
+    ("meminfo truncated line accepted", M, 'rest.strip_suffix(\'\\n\').ok_or_else(|| format!("truncated line for {key}"))?;',
+     "rest.strip_suffix('\\n').unwrap_or(rest);", "a_meminfo_line"),
+    ("stale sensors never absent", D, "if age <= self.config.sensor_max_age =>", "if age <= Duration::MAX =>", "a_hung_sensor"),
+    ("stamp is publication time", D, 'let ts = self.last["ts"].as_f64()?;', "let ts = round_to(now_seconds(), 3);", "the_last_snapshot"),
+    ("no total stop deadline", M, "unsafe { libc::alarm(STOP_DEADLINE_S) };", "", "a_stop_that_hangs"),
+    ("test mode inherits UDP", M, "(root, None)", "(root, udp_env)", "test_mode_does_not_inherit"),
+    ("production ignores the UDP variable", M, ".cloned().or(udp_env)", ".cloned()", "test_mode_does_not_inherit"),
+    ("fixture marker not required", M, "let root = validate_fixture(Path::new(raw))?;", "let root = PathBuf::from(raw);", "test_root_needs"),
+    ("test root may leave scratch", M, "within_scratch(&root)?;", "", "test_root_needs"),
+    ("default state path moved", M, '"run/bb-ultimo-aliento/estado_maquina.json"', '"run/bb/estado_maquina.json"', "default_paths"),
+    ("trim order changed", M, '["hwmon", "temp_c", "ausente"', '["temp_c", "hwmon", "ausente"', "oversized_sample"),
+    ("temperature scale", M, "json!(milli as f64 / 1000.0)", "json!(milli as f64 / 100.0)", "daemon_ring_and_state"),
+    ("snapshot written in place", D, ".and_then(|()| fs::rename(&temporary, path));", ".and_then(|()| fs::copy(&temporary, path).map(drop));", "snapshot_is_replaced"),
+    ("temporary left behind", D, "        let _ = fs::remove_file(&temporary);\n    }\n    result", "    }\n    result", "disk_filling"),
+    ("binary does not sync", M, "Box::new(File::sync_data)", "Box::new(|_: &File| Ok(()))", "binary_calls"),
+    ("sync every 5 s", D, "sync_every: Duration::from_secs(1),", "sync_every: Duration::from_secs(5),", "binary_calls"),
+    ("stamp every 3 s", D, "state_every: Duration::from_secs(1),", "state_every: Duration::from_secs(3),", "binary_calls"),
+    ("hung sync never noted", D, "started.elapsed() > self.config.sync_deadline", "started.elapsed() > Duration::MAX", "hung_fdatasync"),
+    ("hung sync noted every tick", D, "self.warned_sync = call;", "let _ = call;", "hung_fdatasync"),
+    ("sync error swallowed", D, 'shared.notices.push_back(json!({"evento":"fsync_error","error":corto(error)}));', "let _ = error;", "failed_fdatasync"),
+    ("no final sync", D, "sync_once(&file, &mut sync, deadline, &shared); // carries", "// carries", "failed_fdatasync"),
+    ("no stop event", D, 'daemon.event(json!({"evento":"parada","atrasos":delays}));', "let _ = delays;", "daemon_ring_and_state"),
+    ("SIGINT not handled", M, "libc::signal(libc::SIGINT, handler);", "", "restart_continues"),
+    ("inventory never refreshed", D, "inventoried.is_none_or(|at| at.elapsed() >= inventory_every)", "inventoried.is_none()", "appears_later"),
+    ("hwmon device/ ignored", D, 'for sub in ["", "device/"]', 'for sub in [""]', "daemon_ring_and_state"),
+    ("entries not in numeric order", M, "(number.is_none(), number, key.clone())", "key.clone()", "daemon_ring_and_state"),
+    ("snapshot loses the trips", D, 'json!({"tipo":kind,"trips":trips})))', 'json!({"tipo":kind})))', "daemon_ring_and_state"),
+    ("missing sources not declared", D, 'record.insert("ausente".into(), Value::Object(missing)); }', "let _ = missing; }", "oversized_sample"),
+    ("root check dropped in mlockall", D, "if euid != 0 {", "if euid == u32::MAX {", "mlockall"),
+    ("udp sent uncompressed", D, "let mut packed = zlib(&serde_json::to_vec(&data)?)?;", "let mut packed = serde_json::to_vec(&data)?;", "udp_sends"),
+    ("--help ignored", M, 'a == "--help" || a == "-h"', "a.is_empty()", "help_and_unknown"),
+    ("unknown argument accepted", M, 'return Err(format!("unknown argument: {name}"));', "continue;", "help_and_unknown"),
+]
+
+if subprocess.run(["git", "diff", "--quiet"], cwd=TREE).returncode != 0:
+    sys.exit("the worktree has uncommitted changes; commit them first")
+if len(sys.argv) > 2:
+    MUTANTS = [mutant for mutant in MUTANTS if mutant[0] in sys.argv[2:]]
+env = dict(os.environ, CARGO_BUILD_JOBS="4")
+not_caught = 0
+for label, name, old, new, test in MUTANTS:
+    path = TREE / name
+    original = path.read_bytes()
+    text = original.decode()
+    if text.count(old) != 1:
+        print(f"{label}: COULD_NOT_RUN (text found {text.count(old)} times)", flush=True)
+        not_caught += 1
+        continue
+    try:
+        path.write_text(text.replace(old, new))
+        run = subprocess.run([sys.executable, os.environ["HEAVY_JOB"], "cargo", "test", "--locked",
+                              "--test", "captura_observacion", test],
+                             cwd=TREE, env=env, capture_output=True, text=True, timeout=900)
+    finally:
+        path.write_bytes(original)
+    out = run.stdout + run.stderr
+    failed = [line.split()[1] for line in out.splitlines() if line.startswith("test ") and line.endswith("FAILED")]
+    if "error[" in out or "could not compile" in out:
+        verdict = "COULD_NOT_RUN (does not compile)"
+        not_caught += 1
+    elif run.returncode != 0 and (failed or "test result: FAILED" in out):
+        verdict = f"caught by {','.join(failed) or test} (rc={run.returncode})"
+    else:
+        verdict = f"SURVIVED (rc={run.returncode})"
+        not_caught += 1
+    print(f"{label}: {verdict}", flush=True)
+print(f"mutants={len(MUTANTS)} not_caught={not_caught}")
+sys.exit(1 if not_caught else 0)

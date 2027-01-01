@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Both daemons on one synthetic tree: 7 zones x 3 trips, 12 hwmon inputs, 250 ms, 20 s, 3 alternated runs, non-root.
+set -euo pipefail
+repo=$1
+work="$HOME/scratch/blackbox/rss/run"
+rm -rf "$work"; root="$work/root"
+mkdir -p "$root/proc/pressure" "$root/proc/sys/kernel/random" "$root/sys/class/thermal" "$root/sys/class/hwmon/hwmon0"
+echo 'blackbox-captura-observacion-fixture/1' > "$root/.bb-capture-fixture"
+echo '01234567-89ab-cdef-0123-456789abcdef' > "$root/proc/sys/kernel/random/boot_id"
+for r in cpu memory io; do printf 'some avg10=1.50 avg60=0.75 avg300=0.10 total=123456\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0\n' > "$root/proc/pressure/$r"; done
+printf 'MemTotal: 131072000 kB\nMemFree: 1696136 kB\nMemAvailable: 60115000 kB\nSwapTotal: 16777212 kB\nSwapFree: 16000000 kB\nDirty: 168 kB\n' > "$root/proc/meminfo"
+echo '3.10 2.05 1.00 4/812 99999' > "$root/proc/loadavg"
+for n in 0 1 2 3 4 5 6; do z="$root/sys/class/thermal/thermal_zone$n"; mkdir "$z"; echo "soc_zone$n" > "$z/type"; echo 63000 > "$z/temp"
+  i=0; for t in 104800:critical 99800:hot 89800:passive; do echo "${t%:*}" > "$z/trip_point_${i}_temp"; echo "${t#*:}" > "$z/trip_point_${i}_type"; i=$((i+1)); done; done
+echo fake_pmic > "$root/sys/class/hwmon/hwmon0/name"
+for i in 1 2 3 4; do for k in power curr in; do echo 1000000 > "$root/sys/class/hwmon/hwmon0/${k}${i}_input"; done; done
+export BB_CAPTURE_SCRATCH="$work"
+unset BB_ULTIMO_ALIENTO_UDP
+for rep in 1 2 3; do
+  for impl in python rust; do
+    d="$work/$impl-$rep"; mkdir -p "$d"
+    # Rust has fixed paths under the root; Python takes them as flags.
+    rm -rf "$root/var" "$root/run"
+    if [ "$impl" = python ]; then
+      ring="$d/anillo.bin"
+      cmd=(/usr/bin/python3 -I "$repo/tools/ultimo_aliento.py" --raiz "$root" --anillo "$ring" --estado-ruta "$d/estado.json")
+    else
+      ring="$root/var/lib/bb-ultimo-aliento/anillo.bin"
+      cmd=("$repo/target/release/captura-observacion" --demonio --raiz "$root")
+    fi
+    MALLOC_ARENA_MAX=1 PYTHONDONTWRITEBYTECODE=1 "${cmd[@]}" 2>"$d/stderr" &
+    pid=$!; sleep 20
+    rss=$(awk '/^VmRSS/{print $2}' /proc/$pid/status); hwm=$(awk '/^VmHWM/{print $2}' /proc/$pid/status)
+    threads=$(awk '/^Threads/{print $2}' /proc/$pid/status)
+    cpu=$(awk -v hz="$(getconf CLK_TCK)" '{printf "%.2f", ($14+$15)/hz}' /proc/$pid/stat)
+    kill -TERM $pid; wait $pid
+    echo "$impl run=$rep VmRSS_kB=$rss VmHWM_kB=$hwm threads=$threads cpu_s=$cpu records=$(grep -ao '"seq":[0-9]*' "$ring" | wc -l)"
+  done
+done

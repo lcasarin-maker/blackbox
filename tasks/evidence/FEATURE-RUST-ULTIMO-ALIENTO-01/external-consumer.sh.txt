@@ -1,0 +1,4 @@
+# Load the external admission consumer by file path and point it at the snapshot that Rust wrote.
+load='import importlib.util,json,os,pathlib,sys; s=importlib.util.spec_from_file_location("c", sys.argv[1]); c=importlib.util.module_from_spec(s); s.loader.exec_module(c); p=pathlib.Path(sys.argv[2])'
+BB_ULTIMO_ALIENTO_ESTADO="$2" python3 -I -B -c "$load; gb, src = c.memoria_disponible_gb(); print('memoria_gb', round(gb, 2), '| fuente blackbox:', src.startswith('blackbox ')); print('termica_63C', repr(c._motivo_instantaneo()))" "$1" "$2"
+python3 -I -B -c "$load; d=json.loads(p.read_text()); d['ultima']['temp_c']['0']=95.0; h=p.with_name('hot.json'); h.write_text(json.dumps(d)); os.environ['BB_ULTIMO_ALIENTO_ESTADO']=str(h); print('termica_95C', c._motivo_instantaneo()[:90])" "$1" "$2"

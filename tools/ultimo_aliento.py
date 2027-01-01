@@ -51,22 +51,12 @@ demonio no espere a que le devuelvan paginas en el peor momento; si falla, se an
 anillo (flock). LIMITE DECLARADO: el pwrite a la cache puede bloquear si el kernel estrangula a los escritores sucios;
 eso se veria como un hueco en los `ts`, no como un error.
 
-Instalacion (con sudo de Luis; nada se activa solo). El script se COPIA a /usr/local/lib: un demonio root no debe
-ejecutar codigo de un directorio que un usuario puede escribir.
+The system service is replaced by `captura-observacion --demonio` (`rust/captura/`). Installation, update and
+rollback are in FEATURE-RUST-ULTIMO-ALIENTO-01; this module stays as the ring and snapshot reader and as the rollback
+daemon:
 
-  sudo install -D -m 0644 tools/ultimo_aliento.py /usr/local/lib/blackbox/ultimo_aliento.py
-  sudo install -m 0644 systemd/bb-ultimo-aliento.service /etc/systemd/system/bb-ultimo-aliento.service
-  sudo systemd-analyze verify /etc/systemd/system/bb-ultimo-aliento.service
-  sudo systemctl daemon-reload
-  sudo systemctl enable --now bb-ultimo-aliento.service
   python3 tools/ultimo_aliento.py --estado          # rc=0 si el sello tiene menos de 5 s
-  python3 tools/ultimo_aliento.py --volcar > /tmp/ultimo_aliento.jsonl
-
-Testigo UDP: `sudo systemctl edit bb-ultimo-aliento.service` y anadir `[Service]` +
-`Environment=BB_ULTIMO_ALIENTO_UDP=<ip-del-testigo>:<puerto>`. Actualizar: repetir el primer `install` y
-`sudo systemctl restart bb-ultimo-aliento.service`. Retirar: `sudo systemctl disable --now bb-ultimo-aliento.service`,
-`sudo rm -f /etc/systemd/system/bb-ultimo-aliento.service /usr/local/lib/blackbox/ultimo_aliento.py` y
-`sudo systemctl daemon-reload` (el anillo queda en /var/lib/bb-ultimo-aliento hasta borrarlo a mano).
+  python3 tools/ultimo_aliento.py --volcar > ultimo_aliento.jsonl
 """
 
 from __future__ import annotations
@@ -101,6 +91,7 @@ ESTADO_CADA_S = 1.0
 ESTADO_MAX_EDAD_S = 5.0  # cinco veces la cadencia del snapshot: mas viejo que esto es un demonio muerto
 UDP_DATAGRAM_MAX_BYTES = 1200  # el mismo tope que tools/atom_gpu_telemetry.py
 MENSAJE_MAX = 96
+SEQ_LIMIT = 1 << 53  # a stored sequence at or above this is garbage
 
 ANILLO_RUTA = os.environ.get("BB_ULTIMO_ALIENTO_ANILLO", "/var/lib/bb-ultimo-aliento/anillo.bin")
 ESTADO_RUTA = os.environ.get("BB_ULTIMO_ALIENTO_ESTADO", "/run/bb-ultimo-aliento/estado_maquina.json")
@@ -301,22 +292,26 @@ def _encabezado(tamano: int, encabezado: int, registro: int) -> dict:
             "ranuras": (tamano - encabezado) // registro}
 
 
-def _parsear_ranuras(datos: bytes, registro: int) -> tuple[list, int]:
-    """(registros validos, ilegibles). Una ranura de ceros nunca se uso; una que no parsea es una escritura rota."""
-    registros, ilegibles = [], 0
-    for inicio in range(0, len(datos) - registro + 1, registro):
-        ranura = datos[inicio:inicio + registro]
+def _parsear_ranuras(datos: bytes, registro: int, ranuras: int) -> tuple[list, int]:
+    """(registros validos, ilegibles). Una ranura de ceros nunca se uso; una que no parsea es una escritura rota.
+
+    A slot is also unreadable when its sequence does not belong to its position, or when `seq_end` (the last key of the
+    slot, which repeats `seq`) does not match: that is a mix of two writes. Older slots have no `seq_end`."""
+    validos, ilegibles = [], 0
+    for indice in range(len(datos) // registro):
+        ranura = datos[indice * registro:(indice + 1) * registro]
         if ranura[0] == 0:
             continue
         try:
             dato = json.loads(ranura)
-            if isinstance(dato, dict) and isinstance(dato.get("seq"), int):
-                registros.append(dato)
+            if (isinstance(dato, dict) and isinstance(dato.get("seq"), int) and 0 <= dato["seq"] < SEQ_LIMIT
+                    and dato["seq"] % ranuras == indice and dato.pop("seq_end", dato["seq"]) == dato["seq"]):
+                validos.append(dato)
                 continue
         except ValueError:
             pass
         ilegibles += 1
-    return registros, ilegibles
+    return validos, ilegibles
 
 
 class AnilloOcupado(RuntimeError):
@@ -372,7 +367,7 @@ class Anillo:
             os.fdatasync(fd)
             notas.append("anillo nuevo")
         registros, ilegibles = _parsear_ranuras(os.pread(fd, self.tamano - self.encabezado, self.encabezado),
-                                                self.registro)
+                                                self.registro, self.ranuras)
         self.seq = max((r["seq"] for r in registros), default=-1) + 1
         if ilegibles:
             notas.append(f"{ilegibles} ranuras ilegibles (escritura cortada)")
@@ -405,7 +400,8 @@ def leer_anillo(ruta: str) -> dict:
         datos = os.pread(fd, cabecera["tamano"] - cabecera["encabezado"], cabecera["encabezado"])
     finally:
         os.close(fd)
-    registros, ilegibles = _parsear_ranuras(datos, cabecera["registro"])
+    ranuras = (cabecera["tamano"] - cabecera["encabezado"]) // cabecera["registro"]
+    registros, ilegibles = _parsear_ranuras(datos, cabecera["registro"], ranuras)
     registros.sort(key=lambda r: r["seq"])
     return {"cabecera": cabecera, "registros": registros, "ilegibles": ilegibles}
 

@@ -456,9 +456,12 @@ def test_la_unidad_declara_los_topes_y_la_prioridad():
     unidad.read(ROOT / "systemd/bb-ultimo-aliento.service", encoding="utf-8")
     servicio = unidad["Service"]
     assert servicio["OOMScoreAdjust"] == "-1000" and servicio["Restart"] == "always"
-    assert servicio["MemoryMin"] and servicio["MemoryMax"] and servicio["CPUQuota"].endswith("%")
-    assert int(servicio["Nice"]) != 0
-    assert servicio["ExecStart"] == "/usr/bin/python3 -I /usr/local/lib/blackbox/ultimo_aliento.py"
+    assert servicio["ExecStart"] == "/usr/local/bin/captura-observacion --demonio"
+    for clave, valor in (("StateDirectory", "bb-ultimo-aliento"), ("RuntimeDirectory", "bb-ultimo-aliento"),
+                         ("MemoryMin", "48M"), ("MemoryMax", "96M"), ("CPUQuota", "5%"), ("Nice", "-5"),
+                         ("NoNewPrivileges", "yes"), ("ProtectSystem", "strict"), ("ProtectHome", "yes"),
+                         ("PrivateTmp", "yes")):
+        assert servicio[clave] == valor, clave
     assert unidad["Install"]["WantedBy"] == "multi-user.target"
 
 
