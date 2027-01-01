@@ -165,4 +165,55 @@ idéntica). Antes de activarla, en un mismo commit:
 
 ## Activación
 
-Véase `FEATURE-GUARDIAS-RUST-ACTIVACION-01`.
+No ejecutado. Requiere permiso y el commit integrado en `~/projects/blackbox`. Reglas: una guardia por intento; las dos
+guardias de memoria (`memavail`, GPU) nunca quedan desarmadas a la vez; la observación dura 10 minutos como máximo y
+termina armando o volviendo atrás. La coordinación supervisa la ejecución y nadie más toca los archivos, interruptores ni unidades durante el intento;
+al terminar se borra el guion.
+
+Compilar:
+
+```sh
+cd ~/projects/blackbox && git log -1 --oneline
+CARGO_BUILD_JOBS=4 python3 ~/projects/delfos/tools/heavy_job.py cargo build --release --locked --bin bb-watch
+./target/release/bb-watch memavail --help    # sale 0 y lista memavail, guardia-gpu y guardia-proceso
+```
+
+Cada intento ejecuta la secuencia completa en `tasks/evidence/FEATURE-GUARDIAS-RUST-ACTIVACION-01/activate.sh`.
+
+```sh
+bash tasks/evidence/FEATURE-GUARDIAS-RUST-ACTIVACION-01/activate.sh memavail
+# Después de acreditar memavail armada:
+bash tasks/evidence/FEATURE-GUARDIAS-RUST-ACTIVACION-01/activate.sh gpu
+# Sólo después del commit del integrador:
+bash tasks/evidence/FEATURE-GUARDIAS-RUST-ACTIVACION-01/activate.sh process
+```
+
+Antes de cambiar nada toma un candado sin espera (un segundo intento, de cualquier guardia, se rechaza), comprueba el
+binario, la unidad candidata y que la unidad a sustituir esté activa; para memoria, además, que la otra guardia esté
+activa en `actuar` y que el modo propio sea `actuar`, `observar` u `off`. Respalda en
+`~/scratch/delfos/rust-guardias-rollback.*` con un manifiesto (existencia y suma de cada archivo, modo previo y
+ejecutable en marcha) y lo verifica completo. La unidad candidata de proceso debe apuntar a `bb-watch`. La fase de cambio tiene 600 s; al primer fallo, vencimiento o señal
+empieza la vuelta atrás, que corre fuera de ese plazo, ignora señales repetidas e intenta todos sus pasos.
+
+| Salida | Significado |
+|---|---|
+| 0 | Activación acreditada. |
+| 1 | Sólo la vuelta atrás acreditada: archivos iguales al respaldo, modo previo y unidad activa con el ejecutable anterior. |
+| 2 | Vuelta atrás no acreditada. Conserva la última guardia de memoria en `actuar` e imprime el estado, la ruta del respaldo y las órdenes manuales. |
+| otra | Corte antes del primer cambio. |
+
+Si el guion muere por SIGKILL o el equipo se apaga, se recupera con:
+
+```sh
+bash tasks/evidence/FEATURE-GUARDIAS-RUST-ACTIVACION-01/activate.sh --rollback <directorio del respaldo>
+```
+
+Usar sólo el respaldo del último intento: las tres guardias comparten `bb-watch`, y un respaldo anterior repondría un
+binario anterior. Si muere sólo el proceso principal, la fase de cambio puede seguir hasta 600 s con el candado tomado;
+`--rollback` se rechaza hasta que termine. Con el manifiesto dañado, `--rollback` sale 2 sin tocar nada.
+
+Para acreditar, la instancia nueva debe estar activa, sin reinicios y con el binario esperado, y el diario de ese
+arranque, unidad y PID debe mostrar la línea de armado. En memavail se requieren contadores `memory.current` legibles en
+todas las unidades elegibles y al menos una elegible; en GPU, al menos un contenedor. La comprobación de proceso exige
+telemetría y el estado posterior al arranque; repone el `observar.conf` anterior antes de armar y comprueba que no quede
+en seco. No se ha ejecutado ninguna activación real.
