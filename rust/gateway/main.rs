@@ -1118,7 +1118,7 @@ mod tests {
     fn canario_rejects_non_loopback_urls() {
         for url in [
             "http://example.com:8000",
-            "http://192.168.1.10:8000",
+            "http://192.0.2.10:8000",
             "http://0.0.0.0:8000",
             "http://127.0.0.2:8000",
             "https://127.0.0.1:8000",

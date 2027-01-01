@@ -62,10 +62,13 @@ def test_la_lista_es_unica_sin_vacios_y_la_usa_el_verificador():
 def test_el_kernel_fijado_en_grub_esta_en_la_lista():
     grub = (ROOT / "adopted" / "system-config" / "etc_default_grub").read_text(encoding="utf-8")
     m = re.search(r'^GRUB_DEFAULT=".*with Linux (\S+)"$', grub, re.M)
-    assert m, "GRUB_DEFAULT ya no fija un kernel: revisar la lista"
-    k = m.group(1)
     nombres = set(ag.criticos())
-    assert {f"linux-image-{k}", f"linux-modules-{k}", f"linux-modules-nvidia-580-open-{k}"} <= nombres
+    if m:
+        k = m.group(1)
+        assert {f"linux-image-{k}", f"linux-modules-{k}", f"linux-modules-nvidia-580-open-{k}"} <= nombres
+    else:
+        assert re.search(r'^GRUB_DEFAULT=0$', grub, re.M), "GRUB_DEFAULT inesperado: revisar la lista"
+        assert {"nvidia-system-station", "nvidia-driver-580-open", "dgx-spark-ota-update-meta"} <= nombres
     # Control negativo: otro kernel no esta (el test no es una tautologia sobre cualquier cadena).
     assert "linux-image-6.17.0-1031-nvidia" not in nombres
 

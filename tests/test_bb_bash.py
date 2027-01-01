@@ -2656,7 +2656,7 @@ def test_status_sensor_en_off_no_tiene_fila(datos):
 # va al systemctl real. Desde el 2026-11-01 son seis: el detector de caidas es una
 # unidad del consumidor de conocimiento, vive en su repo y bb ya no la vigila.
 
-_SEIS = ("blackbox-drift.service", "bb-reboot-verdict.service", "bb-aviso-termico.service",
+_SEIS = ("blackbox-drift.service", "bb-reboot-verdict.service", "bb-watch-thermal.service",
          "bb-portero.service", "bb-dmem-monitor.service", "bb-arranque-forense.service")
 
 
@@ -2698,7 +2698,7 @@ exec {real or "/bin/false"} "$@"
 
 _DRIFT = "comparacion repo contra maquina"
 _VEREDICTO = "veredicto del reinicio anterior"
-_AVISO = "aviso termico en pantalla"
+_AVISO = "vigilante termico y regulador CPU"
 _PORTERO = "portero de app.slice"
 _DMEM = "monitor del parche dmem"
 _FORENSE = "arranque forense"
@@ -2718,7 +2718,7 @@ def _sano(datos, tmp_path):
     return arr, corridas
 
 
-def _status_seis(datos, tmp_path, activas=("bb-aviso-termico.service", "bb-portero.service"),
+def _status_seis(datos, tmp_path, activas=("bb-watch-thermal.service", "bb-portero.service"),
                   corridas=None, arr=None):
     env = _unidades(tmp_path, activas, corridas)
     env["BB_ARRANQUE_JSONL"] = str(arr or tmp_path / "no-existe.jsonl")
@@ -2775,7 +2775,7 @@ def test_control_negativo_veredicto_con_ledger_corrupto_muestra_COULD_NOT_READ(d
     assert "FALTA" in fila and "COULD_NOT_READ" in fila
 
 
-@pytest.mark.parametrize("fila,unidad", [(_AVISO, "bb-aviso-termico.service"),
+@pytest.mark.parametrize("fila,unidad", [(_AVISO, "bb-watch-thermal.service"),
                                          (_PORTERO, "bb-portero.service")])
 def test_control_negativo_demonio_parado_FALTA(datos, tmp_path, fila, unidad):
     arr, corridas = _sano(datos, tmp_path)
