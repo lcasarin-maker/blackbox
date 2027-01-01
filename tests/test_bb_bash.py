@@ -2215,7 +2215,7 @@ def test_drift_bb_usable_rinde_igual_que_enable_privileged(raiz_drift):
     instalada = subprocess.run(
         ["bash", "-c", _SED_INSTALADOR + ' "$1"', "_", str(_UNIT_USABLE)], capture_output=True, text=True,
         env={**os.environ, "SELF_DIR": f"{home}/projects/blackbox", "HOME_DUENO": str(home)}, check=True).stdout
-    assert "@BB_" not in instalada and f"ExecStart={home}/projects/blackbox/bin/bb-usable" in instalada
+    assert "@BB_" not in instalada and "ExecStart=/usr/local/bin/bb-usable" in instalada
     (home / ".config" / "systemd" / "user" / "bb-usable.service").write_text(instalada, encoding="utf-8")
     r = _correr_drift_como(raiz, home)
     assert r.returncode == 0, r.stdout + r.stderr

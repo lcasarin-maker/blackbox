@@ -1,12 +1,16 @@
 [Unit]
 Description=blackbox: vigila si la maquina SIRVE (no si systemd sigue vivo)
-Documentation=file:%h/projects/blackbox/bin/bb-usable
+Documentation=file:%h/projects/blackbox/rust/usable/main.rs
 # Arranca tarde: antes de que haya sesion no hay nada que proteger, y un
 # reinicio durante el arranque seria el peor falso positivo posible.
 After=multi-user.target
+# Without the installed binary the unit is skipped (bb status reports it missing).
+ConditionFileIsExecutable=/usr/local/bin/bb-usable
 
 [Service]
 Type=notify
+# A start timeout fails the unit and would trigger FailureAction before READY.
+TimeoutStartSec=infinity
 # DEBT-BB-USABLE-NUNCA-MIDIO-SU-PROPIA-LATENCIA, medido 2026-09-28: esta unit
 # de SISTEMA no heredaba DISPLAY de la sesion grafica (:1, GDM), asi que
 # latencia_x_ms() en bin/bb-usable devolvia None en cada vuelta -- 5339
@@ -23,7 +27,17 @@ Environment=XAUTHORITY=/run/user/1000/gdm/Xauthority
 # el defecto (~/.local/share/blackbox) seria el de /root, donde nadie lo lee.
 # LIMITE DECLARADO: misma convencion de usuario fijo que XAUTHORITY arriba.
 Environment=BLACKBOX_DATA=@BB_HOME@/.local/share/blackbox
-ExecStart=@BB_HOME@/projects/blackbox/bin/bb-usable
+# The installed binary reads data/procesos_protegidos.json, data/rangos_memoria.json
+# and tools/origen_proceso.py from this checkout. Checkout code and xset run as the
+# owner of BLACKBOX_DATA, never as root.
+Environment=BB_USABLE_REPO=@BB_HOME@/projects/blackbox
+# Asked before the watchdog is armed: the binary runs, PSI is readable and the notify
+# socket is reachable. A condition that exits 1..254 or cannot be launched skips the
+# unit without FailureAction; a crash, 255 or a timeout of the condition would fail
+# it, so a bounded shell maps every failure to 1. A failure after READY still
+# reboots, as before.
+ExecCondition=/bin/sh -c '/usr/bin/timeout -s KILL 30 /usr/local/bin/bb-usable --self-check || exit 1'
+ExecStart=/usr/local/bin/bb-usable
 
 # El plazo que cobra. bb-usable acaricia cada PROBE_INTERVAL (30s) y se niega
 # a acariciar si su sonda pasa de PROBE_DEADLINE (300s), asi que este numero

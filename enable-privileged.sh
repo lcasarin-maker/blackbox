@@ -363,16 +363,19 @@ esac
 case "$HOME_DUENO$SELF_DIR" in
   *"|"*|*"&"*|*\\*) echo "  ruta con | & o \\ (rompe el sed): no se instala bb-usable" >&2; exit 1 ;;
 esac
-if [ "$DRY" = 0 ]; then
-  sed -e "s|@BB_HOME@/projects/blackbox|$SELF_DIR|g" -e "s|@BB_HOME@|$HOME_DUENO|g" \
-      "$SELF_DIR/systemd/bb-usable.service" > /etc/systemd/system/bb-usable.service
-  systemctl daemon-reload
-  systemctl enable --now bb-usable.service
+destination=/etc/systemd/system/bb-usable.service
+if [ "$DRY" != 0 ]; then
+  echo "  [dry-run] would install $destination without activating it"
+elif ! cmp -s "$SELF_DIR/target/release/bb-usable" /usr/local/bin/bb-usable; then
+  echo "  bb-usable: installed binary differs from this checkout build; unit not installed" >&2
+elif [ -e "$destination" ] && ! grep -q '^ExecStart=/usr/local/bin/bb-usable$' "$destination"; then
+  echo "  bb-usable: previous unit remains; switch it during activation" >&2
 else
-  echo "  [dry-run] instalaria /etc/systemd/system/bb-usable.service y lo activaria"
+  sed -e "s|@BB_HOME@/projects/blackbox|$SELF_DIR|g" -e "s|@BB_HOME@|$HOME_DUENO|g" \
+      "$SELF_DIR/systemd/bb-usable.service" > "$destination"
+  systemctl daemon-reload
+  echo "  bb-usable: unit installed without activation"
 fi
-echo "  bb-usable armado: sonda cada 30s, plazo 300s, WatchdogSec=360,"
-echo "  FailureAction=reboot-immediate"
 
 # --- 6. punteria de earlyoom ---------------------------------------------
 echo

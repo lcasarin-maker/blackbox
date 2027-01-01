@@ -174,7 +174,7 @@ efectos de esta spec, y `tools/inventario.py --check` lo bloquea en el commit.
 | `tools/install-gdm-nvidia-drm.sh` | Installs or removes the GDM NVIDIA DRM wait. Use `--dry-run` to preview either operation. | `tests/test_config_entregable.py` and the deployment commands in `tasks/backlog/DEBT-PANTALLA-NEGRA-ARRANQUE-01.md`. |
 | `tools/install-nm-wired.sh` | Installs or removes the NetworkManager wired configuration; changes take effect at the next boot. Use `--dry-run` to preview either operation. | `tests/test_config_entregable.py`. |
 | `rust/captura/main.rs` | Con `--demonio` (`rust/captura/daemon.rs`), reemplazo de `tools/ultimo_aliento.py` en `systemd/bb-ultimo-aliento.service`: mismo anillo, sello `estado_maquina.json`, `fdatasync` por segundo y UDP opcional; sin `--demonio` sólo acepta un fixture con marcador. Activación pendiente de `FEATURE-ULTIMO-ALIENTO-RUST-ACTIVACION-01`. | `tests/captura_observacion.rs` |
-| `rust/usable/main.rs` | Prototipo offline de decisión por PSI y transición confinada; entradas sintéticas, sin lectura operativa ni actuador. | `tests/usable_paridad.rs`; contraste de `bin/bb-usable` en `tasks/evidence/BB-RUST-USABLE-PARIDAD-01/ejecucion/` |
+| `rust/usable/main.rs` | Vigilante de usabilidad en Rust (binario `bb-usable`): PSI sostenida, sonda, escalón, atasco confinado, origen y mapa de memoria; retira el latido del watchdog. Activación pendiente. | `tests/usable_paridad.rs` |
 | `bb sample` | una muestra de lo que ninguna otra fuente cubre: renderizadores por app Electron, zombis, PSI, `Committed_AS`, crecimiento de `VmSize` por proceso | `tests/test_bb_bash.py` |
 | `bb snapshot [razón]` | volcado forense completo AHORA: `/proc`, journal, `lsmod` de nvidia, estado de GDM | `tests/test_bb_bash.py` |
 | `bb scan ["hace X"]` | informe desde el inicio solicitado hasta ahora; filtra JSONL por timestamps, valida registros y conserva `could_not_run` para datos corruptos, faltantes o análisis fallidos | `tests/test_bb_bash.py` + `tests/test_auditoria_bb_regresiones.py` |
@@ -339,7 +339,7 @@ disco.
 | desplegado en | por que es de bb |
 | --- | --- |
 | `rust/captura/` (sin despliegue) | Prototipo offline solo en el repo; no hay copia en `adopted/`, servicio ni destino de `bb drift`. |
-| `rust/usable/` (sin despliegue) | Prototipo offline de paridad; sin copia en `adopted/`, servicio ni destino de `bb drift`. |
+| `rust/usable/` en `/usr/local/bin/bb-usable` | el binario que ejecuta `bb-usable.service` tras activarlo. Cuelgue. |
 | `/srv/ai/gpu_governance/admission_check.sh` | veta arrancar un motor que no cabe en memoria. Presion de memoria. |
 | `/srv/ai/gpu_governance/gpu_lock.sh` | exclusion mutua sobre la GPU. |
 | `/srv/ai/gpu_governance/monitor_memory.sh` | el cuerpo del monitor de memoria. |
