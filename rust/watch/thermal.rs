@@ -1,9 +1,13 @@
 //! Consolidated thermal monitor: telemetry/sysfs reader, desktop alerts, and CPU slice quota governor.
 
+#[path = "thermal_action.rs"]
+mod thermal_action;
+
 use crate::gpuoom::{Mode, append_jsonl_row, read_switch_mode};
 use serde_json::{Value, json};
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -739,15 +743,11 @@ pub fn send_notification(alert: &DesktopAlert) -> bool {
     {
         cmd.env("DBUS_SESSION_BUS_ADDRESS", bus);
     }
-    match cmd.output() {
-        Ok(out) if out.status.success() => true,
-        Ok(out) => {
-            let stderr = String::from_utf8_lossy(&out.stderr);
-            let snippet: String = stderr.trim().chars().take(200).collect();
-            eprintln!(
-                "COULD_NOT_NOTIFY: notify-send rc={:?}: {snippet}",
-                out.status.code()
-            );
+    match thermal_action::run_bounded(&mut cmd, Instant::now() + thermal_action::CALL_LIMIT) {
+        Ok((0, _)) => true,
+        Ok((rc, output)) => {
+            let snippet: String = output.trim().chars().take(200).collect();
+            eprintln!("COULD_NOT_NOTIFY: notify-send rc={rc}: {snippet}");
             false
         }
         Err(err) => {
@@ -802,6 +802,7 @@ pub struct QuotaController {
     pub last_adjustment_epoch: Option<f64>,
     pub telemetry_missing_since: Option<f64>,
     pub log_path: PathBuf,
+    sys: thermal_action::Systemctl,
 }
 
 impl QuotaController {
@@ -811,6 +812,7 @@ impl QuotaController {
             last_adjustment_epoch: None,
             telemetry_missing_since: None,
             log_path,
+            sys: thermal_action::Systemctl::new(),
         }
     }
 
@@ -826,13 +828,17 @@ impl QuotaController {
             "cpu_quota_percent": quota,
             "temp_c": temp_c,
         });
-        match OpenOptions::new().create(true).append(true).open(&self.log_path) {
-            Ok(mut fh) => {
-                let _ = writeln!(fh, "{record}");
+        let result = (|| -> std::io::Result<()> {
+            let mut file = OpenOptions::new().create(true).append(true)
+                .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC)
+                .open(&self.log_path)?;
+            if !file.metadata()?.is_file() {
+                return Err(std::io::Error::other("not a regular file"));
             }
-            Err(err) => {
-                eprintln!("thermal_governor: could not write quota log: {err}");
-            }
+            writeln!(file, "{record}")
+        })();
+        if let Err(err) = result {
+            eprintln!("thermal_governor: could not write quota log: {err}");
         }
     }
 
@@ -841,22 +847,21 @@ impl QuotaController {
             return true;
         }
         let prop = format!("CPUQuota={quota}%");
-        let res = Command::new("systemctl")
-            .args(["--user", "set-property", "--runtime", CPU_SLICE, &prop])
-            .output();
+        let res = self.sys.call(
+            &["set-property", "--runtime", CPU_SLICE, &prop],
+            Instant::now() + thermal_action::CALL_LIMIT,
+        );
         match res {
-            Ok(out) if out.status.success() => {
+            Ok((0, _)) => {
                 self.current_quota = quota;
                 self.last_adjustment_epoch = Some(now_epoch);
                 self.log_quota(action, quota, temp_c);
                 true
             }
-            Ok(out) => {
-                let stderr = String::from_utf8_lossy(&out.stderr);
+            Ok((rc, output)) => {
                 eprintln!(
-                    "thermal_governor: could not set {CPU_SLICE} {prop} (rc={:?}): {}",
-                    out.status.code(),
-                    stderr.trim()
+                    "thermal_governor: could not set {CPU_SLICE} {prop} (rc={rc}): {}",
+                    output.trim()
                 );
                 false
             }
@@ -1109,7 +1114,9 @@ pub fn run_recover(dry_run: bool, json_out: bool) -> i32 {
         return 0;
     }
     let mut ctrl = QuotaController::new(default_governor_log_path());
-    if ctrl.restore_full("recovery", now_epoch_secs()) {
+    let thawed = thermal_action::Actions::new(blackbox_data_dir()).recover();
+    let quota_restored = ctrl.restore_full("recovery", now_epoch_secs());
+    if thawed && quota_restored {
         if json_out {
             println!(
                 "{}",
@@ -1137,6 +1144,11 @@ pub struct ThermalRunConfig {
     pub json_out: bool,
     pub recover: bool,
     pub dry_run: bool,
+}
+
+fn apply_thermal_actions(actions: &thermal_action::Actions, state: Option<&ThermalState>, now_epoch: f64) {
+    let current = state.filter(|s| s.schema_valid).map(|s| s.state).unwrap_or(AlertState::Unknown);
+    actions.apply(current, now_epoch);
 }
 
 pub fn run(cfg: &ThermalRunConfig) -> i32 {
@@ -1188,6 +1200,8 @@ pub fn run(cfg: &ThermalRunConfig) -> i32 {
     let mut alert_state: Option<AlertState> = None;
     let mut last_reminder: Option<f64> = None;
     let mut tick: u64 = 0;
+    let actions = thermal_action::Actions::new(blackbox_data_dir());
+    let mut recovering = !cfg.dry_run && !actions.recover();
 
     while !STOP_REQUESTED.load(Ordering::Relaxed) {
         let now_epoch = now_epoch_secs();
@@ -1206,6 +1220,8 @@ pub fn run(cfg: &ThermalRunConfig) -> i32 {
             }
             let prev_quota = ctrl.current_quota;
             ctrl.step(state.as_ref(), &cfg.state_path, now_epoch);
+            if recovering { recovering = !actions.recover(); }
+            if !recovering { apply_thermal_actions(&actions, state.as_ref(), now_epoch); }
             if ctrl.current_quota != prev_quota {
                 println!(
                     "quota_change slice={CPU_SLICE} cpu_quota_percent={} state={}",
@@ -1266,7 +1282,9 @@ pub fn run(cfg: &ThermalRunConfig) -> i32 {
     }
 
     if !cfg.dry_run {
-        let _ = ctrl.restore_full("shutdown", now_epoch_secs());
+        let thawed = actions.recover();
+        let quota_restored = ctrl.restore_full("shutdown", now_epoch_secs());
+        return if thawed && quota_restored { 0 } else { 1 };
     }
     0
 }
