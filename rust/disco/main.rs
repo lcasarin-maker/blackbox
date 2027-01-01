@@ -2,6 +2,7 @@
 //! The only files it writes are its own state and reports, inside its state directory.
 pub mod attrib;
 pub mod crash_trend;
+pub mod indice;
 mod review;
 pub mod wd_ttl;
 
@@ -335,7 +336,7 @@ pub fn send_ntfy(channel_file: &Path, curl: &Path, message: &str) -> Result<(), 
     } else { Err("curl failed or returned a non-2xx response".into()) }
 }
 
-const USAGE: &str = "usage: bb-disco [--dry-run] [--root DIR] [--state-dir DIR]\n       bb-disco crash-trend [--reboots PATH] [--json]\n       bb-disco wd-ttl [--wd-root PATH] [--ttl-days N] [--json]";
+const USAGE: &str = "usage: bb-disco [--dry-run] [--root DIR] [--state-dir DIR]\n       bb-disco crash-trend [--reboots PATH] [--json]\n       bb-disco wd-ttl [--wd-root PATH] [--ttl-days N] [--json]\n       bb-disco indice scan [--db PATH] [--root LABEL=PATH ...] [--import-manifest LABEL=PATH ...] [--json]\n       bb-disco indice query <PATTERN> [--db PATH] [--device LABEL] [--limit N] [--json]\n       bb-disco indice stats [--db PATH] [--json]";
 
 #[cfg_attr(test, allow(dead_code))]
 fn main() -> ExitCode {
@@ -352,6 +353,10 @@ fn main() -> ExitCode {
         Some("wd-ttl") => {
             args.next();
             return wd_ttl::cli(args);
+        }
+        Some("indice") => {
+            args.next();
+            return indice::cli(args);
         }
         _ => {}
     }

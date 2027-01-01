@@ -780,3 +780,227 @@ fn wd_ttl_checks_ttl_expires_prorroga_and_missing_root_read_only() {
     // Strictly read-only: nothing deleted.
     assert!(old_ttl.exists() && expired_file.exists() && prorroga.exists() && fresh.exists() && future_file.exists());
 }
+
+#[test]
+fn indice_scan_skips_symlinks_and_caches_and_supports_query_stats() {
+    let scratch = Scratch::new();
+    let db = scratch.0.join("indices/multi_device.db");
+    let root = scratch.0.join("tree");
+    let outside = scratch.0.join("outside");
+    for d in [
+        root.join("alpha/sub"),
+        root.join(".git/objects/aa"),
+        root.join(".git/refs"),
+        root.join("target/debug"),
+        root.join("node_modules/pkg"),
+        root.join("__pycache__"),
+        root.join(".venv/lib"),
+        outside.clone(),
+    ] {
+        fs::create_dir_all(d).unwrap();
+    }
+    fs::write(root.join("alpha/sub/Report_One.txt"), b"hello world").unwrap();
+    fs::write(root.join("top.md"), b"top").unwrap();
+    fs::write(root.join(".git/refs/HEAD"), b"ref").unwrap();
+    fs::write(root.join(".git/objects/aa/blob"), b"obj").unwrap();
+    fs::write(root.join("target/debug/bin"), b"compiled").unwrap();
+    fs::write(root.join("node_modules/pkg/index.js"), b"js").unwrap();
+    fs::write(root.join("__pycache__/mod.pyc"), b"pyc").unwrap();
+    fs::write(root.join(".venv/lib/site.py"), b"py").unwrap();
+    fs::write(outside.join("secret_outside.txt"), b"nope").unwrap();
+    symlink(outside.join("secret_outside.txt"), root.join("link_file")).unwrap();
+    symlink(&outside, root.join("link_dir")).unwrap();
+
+    let out = Command::new(env!("CARGO_BIN_EXE_bb-disco"))
+        .args(["indice", "scan", "--db"])
+        .arg(&db)
+        .args(["--root", &format!("atom-proj={}", root.display()), "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0), "stderr={}", String::from_utf8_lossy(&out.stderr));
+    let scan: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(scan["roots"][0]["device"], "atom");
+    assert_eq!(scan["roots"][0]["root_label"], "atom-proj");
+    // Exact file bytes: "hello world" (11) + "top" (3) + "ref" (3) = 17.
+    assert_eq!(scan["total_bytes"], 17);
+
+    // Substring query is case-insensitive and returns exact file metadata.
+    let q = Command::new(env!("CARGO_BIN_EXE_bb-disco"))
+        .args(["indice", "query", "report_one", "--db"])
+        .arg(&db)
+        .args(["--device", "atom", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(q.status.code(), Some(0), "stderr={}", String::from_utf8_lossy(&q.stderr));
+    let qv: serde_json::Value = serde_json::from_slice(&q.stdout).unwrap();
+    assert_eq!(qv["count"], 1);
+    assert_eq!(qv["results"][0]["rel_path"], "alpha/sub/Report_One.txt");
+    assert_eq!(qv["results"][0]["size_bytes"], 11);
+    assert_eq!(qv["results"][0]["owner_guess"], "alpha");
+
+    // Device filter mismatch returns zero rows.
+    let q_miss = Command::new(env!("CARGO_BIN_EXE_bb-disco"))
+        .args(["indice", "query", "report_one", "--db"])
+        .arg(&db)
+        .args(["--device", "other", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(q_miss.status.code(), Some(0));
+    let qmv: serde_json::Value = serde_json::from_slice(&q_miss.stdout).unwrap();
+    assert_eq!(qmv["count"], 0);
+
+    // Symlinks and cache dirs must not appear.
+    for forbidden in ["secret_outside", "link_file", "link_dir", "objects/aa", "target/debug", "node_modules", "__pycache__", ".venv"] {
+        let qf = Command::new(env!("CARGO_BIN_EXE_bb-disco"))
+            .args(["indice", "query", forbidden, "--db"])
+            .arg(&db)
+            .arg("--json")
+            .output()
+            .unwrap();
+        let qfv: serde_json::Value = serde_json::from_slice(&qf.stdout).unwrap();
+        assert_eq!(qfv["count"], 0, "unexpected match for {forbidden}: {qfv}");
+    }
+
+    // Wildcard chars in query are treated literally, not as SQL LIKE wildcards.
+    let qw = Command::new(env!("CARGO_BIN_EXE_bb-disco"))
+        .args(["indice", "query", "%", "--db"])
+        .arg(&db)
+        .arg("--json")
+        .output()
+        .unwrap();
+    let qwv: serde_json::Value = serde_json::from_slice(&qw.stdout).unwrap();
+    assert_eq!(qwv["count"], 0);
+
+    // Stats match scan summary.
+    let st = Command::new(env!("CARGO_BIN_EXE_bb-disco"))
+        .args(["indice", "stats", "--db"])
+        .arg(&db)
+        .arg("--json")
+        .output()
+        .unwrap();
+    assert_eq!(st.status.code(), Some(0), "stderr={}", String::from_utf8_lossy(&st.stderr));
+    let sv: serde_json::Value = serde_json::from_slice(&st.stdout).unwrap();
+    assert_eq!(sv["total_bytes"], 17);
+    assert_eq!(sv["devices"][0]["device"], "atom");
+    assert_eq!(sv["devices"][0]["roots"], 1);
+    assert!(sv["last_scan_epoch"].as_u64().unwrap() > 0);
+
+    // Re-scan after removing top.md clears the stale entry atomically.
+    fs::remove_file(root.join("top.md")).unwrap();
+    let out2 = Command::new(env!("CARGO_BIN_EXE_bb-disco"))
+        .args(["indice", "scan", "--db"])
+        .arg(&db)
+        .args(["--root", &format!("atom-proj={}", root.display()), "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(out2.status.code(), Some(0));
+    let scan2: serde_json::Value = serde_json::from_slice(&out2.stdout).unwrap();
+    assert_eq!(scan2["total_bytes"], 14);
+}
+
+#[test]
+fn indice_import_manifest_and_sql_quote_injection_safety() {
+    let scratch = Scratch::new();
+    let db = scratch.0.join("multi_device.db");
+    let manifest = scratch.0.join("external.jsonl");
+    let payload = "dir/a'); DROP TABLE entries; -- 100%_done.txt";
+    let multiline = "dir/line1\n.shell echo unsafe\nline2.txt";
+    let lines = [
+        serde_json::json!({
+            "rel_path": payload,
+            "size_bytes": 42,
+            "mtime_epoch": 1700000001,
+            "kind": "file"
+        })
+        .to_string(),
+        serde_json::json!({
+            "rel_path": multiline,
+            "size_bytes": 58,
+            "mtime_epoch": 1700000002,
+            "kind": "file"
+        })
+        .to_string(),
+    ];
+    fs::write(&manifest, lines.join("\n") + "\n").unwrap();
+
+    let out = Command::new(env!("CARGO_BIN_EXE_bb-disco"))
+        .args(["indice", "scan", "--db"])
+        .arg(&db)
+        .args(["--import-manifest", &format!("ext-nas={}", manifest.display()), "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0), "stderr={}", String::from_utf8_lossy(&out.stderr));
+    let scan: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(scan["total_entries"], 2);
+    assert_eq!(scan["total_bytes"], 100);
+
+    // Querying the injection string round-trips verbatim and leaves both rows intact.
+    let q = Command::new(env!("CARGO_BIN_EXE_bb-disco"))
+        .args(["indice", "query", "DROP TABLE entries", "--db"])
+        .arg(&db)
+        .arg("--json")
+        .output()
+        .unwrap();
+    assert_eq!(q.status.code(), Some(0), "stderr={}", String::from_utf8_lossy(&q.stderr));
+    let qv: serde_json::Value = serde_json::from_slice(&q.stdout).unwrap();
+    assert_eq!(qv["count"], 1);
+    assert_eq!(qv["results"][0]["rel_path"], payload);
+    assert_eq!(qv["results"][0]["device"], "ext-nas");
+
+    let q_wild = Command::new(env!("CARGO_BIN_EXE_bb-disco"))
+        .args(["indice", "query", "100%_", "--db"])
+        .arg(&db)
+        .arg("--json")
+        .output()
+        .unwrap();
+    let qwv: serde_json::Value = serde_json::from_slice(&q_wild.stdout).unwrap();
+    assert_eq!(qwv["count"], 1);
+
+    let q_nl = Command::new(env!("CARGO_BIN_EXE_bb-disco"))
+        .args(["indice", "query", "line1\n.shell", "--db"])
+        .arg(&db)
+        .arg("--json")
+        .output()
+        .unwrap();
+    let qnv: serde_json::Value = serde_json::from_slice(&q_nl.stdout).unwrap();
+    assert_eq!(qnv["count"], 1);
+    assert_eq!(qnv["results"][0]["rel_path"], multiline);
+
+    // Malformed manifest fails closed without wiping existing rows.
+    let bad = scratch.0.join("bad.jsonl");
+    fs::write(&bad, "{invalid json\n").unwrap();
+    let fail = Command::new(env!("CARGO_BIN_EXE_bb-disco"))
+        .args(["indice", "scan", "--db"])
+        .arg(&db)
+        .args(["--import-manifest", &format!("ext-nas={}", bad.display())])
+        .output()
+        .unwrap();
+    assert_eq!(fail.status.code(), Some(2));
+    let st = Command::new(env!("CARGO_BIN_EXE_bb-disco"))
+        .args(["indice", "stats", "--db"])
+        .arg(&db)
+        .arg("--json")
+        .output()
+        .unwrap();
+    let sv: serde_json::Value = serde_json::from_slice(&st.stdout).unwrap();
+    assert_eq!(sv["total_entries"], 2);
+}
+
+#[test]
+fn indice_missing_sqlite_or_db_fails_closed_could_not_run() {
+    let scratch = Scratch::new();
+    let missing_sqlite = scratch.0.join("no-sqlite3");
+    let db = scratch.0.join("multi.db");
+    let err = disco::indice::scan_with_sqlite(&missing_sqlite, &db, &[], &[], &[], 123).unwrap_err();
+    assert!(err.starts_with("COULD_NOT_RUN"), "{err}");
+    let err_q = disco::indice::query_with_sqlite(&missing_sqlite, &db, "x", None, 10).unwrap_err();
+    assert!(err_q.starts_with("COULD_NOT_RUN"), "{err_q}");
+
+    let missing_db = Command::new(env!("CARGO_BIN_EXE_bb-disco"))
+        .args(["indice", "stats", "--db"])
+        .arg(scratch.0.join("absent.db"))
+        .output()
+        .unwrap();
+    assert_eq!(missing_db.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&missing_db.stderr).contains("COULD_NOT_RUN"));
+}
