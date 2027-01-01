@@ -1,5 +1,6 @@
 [Unit]
 Description=bb medidor de energia externo: una lectura del enchufe con medidor (interruptor medidor_energia; correr en OTRO equipo, no en la ATOM)
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
