@@ -2425,21 +2425,21 @@ status_lo_que_corre() {
     ok=1; _ledger_por="${_ledger_error//$'\n'/ }"
     [ -n "$_ledger_por" ] || _ledger_por="COULD_NOT_READ: reboot ledger reader rc=$_ledger_rc"
   else
-    ok=1; _ledger_por="reboots.jsonl sin fila para este arranque: systemctl --user status bb-reboot-verdict.timer"
+    ok=1; _ledger_por="reboots.jsonl sin fila para este arranque: systemctl --user status bb-arranque.timer"
   fi
   chk "veredicto del reinicio anterior (bb-reboot-verdict; una fila por arranque)" "$ok" "$_ledger_por"
 
-  # Los dos demonios no escriben latido -- aviso_termico solo LEE el estado y
+  # Los dos demonios no escriben latido -- bb-watch-thermal lee el estado y
   # portero solo escribe cuando actua --, asi que se mira la unit (limite
   # declarado, mismo que la guardia de procesos).
-  systemctl --user is-active bb-aviso-termico.service >/dev/null 2>&1; ok=$?
-  chk "aviso termico en pantalla (bb-aviso-termico; solo la unit, sin latido)" "$ok" "parado: systemctl --user start bb-aviso-termico.service"
+  systemctl --user is-active bb-watch-thermal.service >/dev/null 2>&1; ok=$?
+  chk "vigilante termico y regulador CPU (bb-watch-thermal; solo la unit, sin latido)" "$ok" "parado: systemctl --user start bb-watch-thermal.service"
   systemctl --user is-active bb-portero.service >/dev/null 2>&1; ok=$?
   chk "portero de app.slice (bb-portero, el actuador; solo la unit, sin latido)" "$ok" "parado: systemctl --user start bb-portero.service"
 
   # Diario y a los 3 min del arranque: 26 h de plazo da una corrida perdida.
   _fresco "$DATA/dmem_parche.jsonl" 1560; ok=$?
-  chk "monitor del parche dmem (bb-dmem-monitor; diario y al arrancar)" "$ok" "sin fila en 26 h: systemctl --user status bb-dmem-monitor.timer"
+  chk "monitor del parche dmem (bb-dmem-monitor; diario y al arrancar)" "$ok" "sin fila en 26 h: systemctl --user status bb-diario.timer"
 
   # Oneshot de root via bb-root-run: la corrida de la unit Y la fila de este
   # arranque en arranque.jsonl. La unit puede acabar en success con el
@@ -2656,7 +2656,7 @@ cmd_status() {
   # que se acababa de consolidar -- un FALTA que mentia.
 
   if [ -n "$(find /srv/ai/logs -name 'memory_monitor.log' -mmin -10 2>/dev/null)" ]; then ok=0; else ok=1; fi
-  chk "monitor de memoria (<10 min)" "$ok" "systemctl --user start ai-memory-monitor.timer"
+  chk "monitor de memoria (<10 min)" "$ok" "systemctl --user start bb-rapido.timer"
 
   # Por sus datos, no por la unit: una unit "active" cuyo proceso dejo de
   # escribir es exactamente el fallo silencioso que buscamos.
@@ -2817,7 +2817,7 @@ EOF
   if [ -e "$DATA/motor_alerta.json" ]; then ok=1; else ok=0; fi
   chk "motor sin alerta de tope de reinicios" "$ok" "tope agotado: el vigilante ya no reinicia; ver $DATA/motor_alerta.json y bb snapshot"
 
-  systemctl --user is-active ai-llmlocal-vigilante.timer >/dev/null 2>&1; ok=$?
+  systemctl --user is-active bb-rapido.timer >/dev/null 2>&1; ok=$?
   chk "vigilante del motor (reinicia si el chat no contesta)" "$ok" "arma: bb install"
 
   # La guardia que frena a UN proceso desbocado estuvo parada ~25 h (09-oct 05:28
@@ -2837,7 +2837,7 @@ EOF
   _modo_inter() { python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("modos",{}).get(sys.argv[2],"off"))' "$_inter" "$1" 2>/dev/null || echo off; }
   _fresco() { [ -n "$(find "$1" -mmin "-$2" 2>/dev/null)" ]; }
   # Los cuatro sin latido: se mira la unit (limite declarado arriba).
-  for _par in memavail:bb-vigilante-memavail.service gpuoom:bb-vigilante-gpuoom.service termico_predictivo:bb-vigilante-termico.service reloj_arranque:bb-reloj-arranque.timer; do
+  for _par in memavail:bb-vigilante-memavail.service gpuoom:bb-vigilante-gpuoom.service termico_predictivo:bb-vigilante-termico.service reloj_arranque:bb-arranque.timer; do
     _m=$(_modo_inter "${_par%%:*}")
     if [ "$_m" != off ]; then
       systemctl --user is-active "${_par#*:}" >/dev/null 2>&1; ok=$?
@@ -2847,30 +2847,56 @@ EOF
   _m=$(_modo_inter huella_host)
   if [ "$_m" != off ]; then
     _fresco "$DATA/huella_host.json" 2880; ok=$?
-    chk "huella del host ($_m; ciclo diario)" "$ok" "sin huella en 2 dias: systemctl --user status bb-huella.timer"
+    chk "huella del host ($_m; ciclo diario)" "$ok" "sin huella en 2 dias: systemctl --user status bb-diario.timer"
   fi
   _m=$(_modo_inter monitor_distros)
   if [ "$_m" != off ]; then
     _fresco "$DATA/monitor_distros_estado.json" 11520; ok=$?
-    chk "monitor de distros alternas ($_m; ciclo semanal)" "$ok" "sin pasada en 8 dias: systemctl --user status bb-monitor-distros.timer"
+    chk "monitor de distros alternas ($_m; ciclo semanal)" "$ok" "sin pasada en 8 dias: systemctl --user status bb-diario.timer"
   fi
   _m=$(_modo_inter canario_motor)
   if [ "$_m" != off ]; then
     _fresco "$DATA/interruptores/canario_motor.jsonl" 75; ok=$?
-    chk "canario del motor ($_m; cada 30 min)" "$ok" "sin ronda en 75 min: systemctl --user status bb-canario-motor.timer"
+    chk "canario del motor ($_m; cada 30 min)" "$ok" "sin ronda en 75 min: systemctl --user status bb-periodico.timer"
   fi
   _m=$(_modo_inter gpumem_historial)
   if [ "$_m" != off ]; then
     _fresco "$DATA/gpumem_historial.jsonl" 15; ok=$?
-    chk "historial de memoria de GPU ($_m; fila al cambiar o cada 10 min)" "$ok" "sin fila en 15 min: systemctl --user status bb-gpumem-historial.timer"
+    chk "historial de memoria de GPU ($_m; fila al cambiar o cada 10 min)" "$ok" "sin fila en 15 min: systemctl --user status bb-rapido.timer"
   fi
   _m=$(_modo_inter dmem_tope)
   if [ "$_m" = observar ]; then
     _fresco "$DATA/interruptores/dmem_tope.jsonl" 2880; ok=$?
-    chk "tope de memoria de GPU por cgroup ($_m; ciclo diario)" "$ok" "sin pasada en 2 dias: systemctl --user status bb-dmem-tope.timer"
+    chk "tope de memoria de GPU por cgroup ($_m; ciclo diario)" "$ok" "sin pasada en 2 dias: systemctl --user status bb-diario.timer"
   elif [ "$_m" = actuar ]; then
     _t=$(cd "$(dirname "$(readlink -f "$0")")/.." && python3 -m tools.dmem_tope --estado 2>&1); ok=$?
     chk "tope de memoria de GPU por cgroup ($_m; $_t)" "$ok" "sin tope puesto: bb dmem-tope y sudo bb-root-run dmem-tope-aplicar"
+  fi
+  _m=$(_modo_inter medidor_energia)
+  if [ "$_m" != off ]; then
+    if ! systemctl --user is-active bb-medidor-energia.timer >/dev/null 2>&1; then
+      ok=1; _en_por="timer parado: systemctl --user enable --now bb-medidor-energia.timer"
+    else
+      _en_por=$(python3 -c '
+import json, pathlib, sys, time
+p = pathlib.Path(sys.argv[1])
+if not p.is_file():
+    print("archivo energia.jsonl ausente"); sys.exit(1)
+lines = p.read_text(encoding="utf-8").splitlines()[-10:]
+now = time.time()
+for raw in reversed(lines):
+    try:
+        row = json.loads(raw)
+    except ValueError:
+        continue
+    ep = row.get("epoch")
+    if isinstance(ep, (int, float)) and not isinstance(ep, bool) and (now - ep) <= 60 and row.get("ok") is True:
+        sys.exit(0)
+print("sin lectura ok en 60 s en energia.jsonl: systemctl --user status bb-medidor-energia.service")
+sys.exit(1)
+' "$DATA/externo/energia.jsonl" 2>&1); ok=$?
+    fi
+    chk "medidor de energia externo ($_m; Shelly, <=60 s)" "$ok" "$_en_por"
   fi
 
   status_lo_que_corre
@@ -2919,19 +2945,18 @@ EOF
 cmd_install() {
   local unitdir="$HOME/.config/systemd/user"
   mkdir -p "$unitdir"
-  cp "$(dirname "$0")/../systemd/blackbox-sample.service" "$unitdir/"
-  cp "$(dirname "$0")/../systemd/blackbox-sample.timer" "$unitdir/"
-  cp "$(dirname "$0")/../systemd/blackbox-drift.service" "$unitdir/"
-  cp "$(dirname "$0")/../systemd/blackbox-drift.timer" "$unitdir/"
-  cp "$(dirname "$0")/../adopted/systemd-user/ai-llmlocal-vigilante.service" "$unitdir/"
-  cp "$(dirname "$0")/../adopted/systemd-user/ai-llmlocal-vigilante.timer" "$unitdir/"
+  for _u in bb-medidor-energia.service bb-medidor-energia.timer \
+            bb-rapido.service bb-rapido.timer \
+            bb-periodico.service bb-periodico.timer \
+            bb-diario.service bb-diario.timer \
+            bb-arranque.service bb-arranque.timer \
+            bb-watch-thermal.service; do
+    cp "$(dirname "$0")/../systemd/$_u" "$unitdir/"
+  done
   systemctl --user daemon-reload
-  systemctl --user enable --now blackbox-sample.timer
-  systemctl --user enable --now blackbox-drift.timer
-  systemctl --user enable --now ai-llmlocal-vigilante.timer
+  systemctl --user enable --now bb-medidor-energia.timer bb-rapido.timer bb-periodico.timer bb-diario.timer bb-arranque.timer bb-watch-thermal.service
   echo "timers instalados. estado:"
-  systemctl --user status blackbox-sample.timer --no-pager 2>&1 | head -5
-  systemctl --user status blackbox-drift.timer --no-pager 2>&1 | head -5
+  systemctl --user list-timers --all 'bb-*' --no-pager 2>&1
 }
 
 # "Que procesos hay y QUIEN los llamo". El 2026-09-08 esa pregunta hubo que

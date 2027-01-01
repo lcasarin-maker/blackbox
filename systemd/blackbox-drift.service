@@ -11,3 +11,6 @@ IOSchedulingClass=idle
 # corrida colgada deja el instrumento sin disparar hasta el reinicio. 39
 # comparaciones de fichero tardan segundos; 60s es generoso.
 TimeoutStartSec=60
+
+[Install]
+WantedBy=default.target

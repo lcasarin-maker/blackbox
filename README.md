@@ -58,6 +58,7 @@ hardware are welcome; see [Contributing](#contributing).
 
 ```
 bb status              which instrument is armed and which isn't
+bb status clock lock   check declared vs driver-confirmed GPU clock range
 bb scan ["since X"]    failure report over a time window (default: "2 hours ago")
 bb incident [boot]     per-incident report in the NVIDIA #1358 community format
 bb reboots             cause of each reboot, one by one
@@ -67,6 +68,7 @@ bb drift               diff between what's adopted in the repo and what's deploy
 bb protect             raise the core-dump limit on processes already running (prlimit)
 bb who [pid]           which processes are heavy and WHO launched them (unit, parent, cwd)
 bb sample              one sample (fired by the per-minute timer)
+bb dmem-tope [--estado] evaluate or apply dmem.max + check memory.max isolation for engine vs user slice
 bb gpumem [--cabe GiB] GPU memory per cgroup/container (needs the patched module); "does it fit?"
 bb reloj [--prueba]    detects the stuck GPU clock (500-800 MHz, zero throttle reasons); also runs at boot (observe mode)
 bb limita              launches a command under the HAMi-core CUDA limiter, refusing to start without a limit
@@ -75,6 +77,31 @@ bb canario             functional canary of the local inference engine (model na
 bb gpumem-historial    per-container GPU-memory history with peaks (needs the patched module); observe mode
 bb install             install the user timers (per-minute sampling, daily drift check)
 ```
+
+---
+
+## Native Rust components
+
+Critical collection and guard paths are implemented as standalone Rust binaries in
+`Cargo.toml` (zero Python startup overhead when the host is already under memory
+pressure):
+
+| Binary | Role |
+|---|---|
+| `bb-usable` | Desktop/host usability watchdog with `escalon` (graduated response), `confinado` (confined `app.slice` stall detection that keeps petting the hardware watchdog instead of rebooting a healthy system), and systemd watchdog supervision. |
+| `bb-sample` | Native `/proc` and cgroup v2 sampler with zero subprocess forks, appending JSONL samples atomically under `flock` to `$BLACKBOX_DATA/samples/YYYY-MM-DD.jsonl`. |
+| `bb-disco` | Read-only disk capacity watchdog with hysteresis, lightweight disk-growth attribution (hot-directory deltas and `/proc/<pid>/io` net writes), `crash-trend` (accelerating reboot-streak detector over `reboots.jsonl`), and `wd-ttl` (read-only `EXPIRES` / TTL check for staging and quarantine directories). |
+| `bb-gateway` | Local inference engine container launcher (`ai-llmlocal.service` via `bb-gateway serve`, isolating `llmlocal` under `bbllmlocal.slice` with JSON config validation and `--dry-run`) plus `canario` loopback health probe. |
+| `bb-watch` | Consolidated guard combining `gpuoom` (non-blocking `/proc/meminfo` + memory PSI OOM guard with `interruptores.json` mode, JSONL audit log, `--daemon` 3s sustained debounce, and strict victim priority: labeled non-protected containers first, `llmlocal` only when critical, protected/desktop processes never) and `thermal` (`bb-watch-thermal.service`: unified reader over `atom_gpu_telemetry.jsonl` / `estado_termico.json` with `/sys/class/thermal` fallback, `notify-send` alerts with dedup/reminder, `app-bb-trabajo.slice` CPU quota throttling with hysteresis, `--recover`, and `--daemon`). |
+
+An offline fixed-slot ring-buffer prototype (`captura-observacion`) also lives under `rust/captura/` for comparison testing; it does not replace the installed service.
+
+## Hardware, drift, and privilege observability
+
+- **External smart-plug power monitoring (`tools/medidor_energia.py`).** Reads local Shelly Gen2/3 or Tasmota power/voltage/current APIs into `$BLACKBOX_DATA/externo/energia.jsonl`. Designed to run on a *separate* host so it survives power loss and distinguishes a wall-power drop from an abrupt self-shutdown (`NOT_COLLECTED` for missing fields; unreachable plugs are never treated as lost voltage).
+- **Repo-vs-host parity (`bb drift`).** Compares adopted repo artifacts (unit files, sysconfigs, allowlisted root scripts) against what is actually deployed on the host, exiting non-zero on drift (runs daily via `blackbox-drift.timer`).
+- **Live instrument readiness (`bb status`).** Verifies which guards, timers, core-dump settings, `bb-usable` heartbeats, `dmem` caps, and clock locks are actually armed rather than trusting config files.
+- **SHA-256 allowlisted privilege escalation (`tools/bb_root_run.py` / `bb-root-run`).** Installed root-owned at `/usr/local/sbin/bb-root-run` and executed via `python3 -I`. Runs only scripts listed in a root-owned manifest, reads bytes once with `O_NOFOLLOW`, verifies SHA-256 against the manifest, copies those verified bytes to a root-only `0700` temp directory before running `/bin/bash` with a sanitized environment and hard timeout, and logs every invocation and rejection to `auditoria.jsonl`.
 
 `bb scan` applies its requested time bounds to JSONL evidence before analysis.
 It validates timestamps and fields, orders records, and does not derive CPU or
@@ -377,21 +404,68 @@ check charging, limit rejection, sharing and release with two isolated cgroups.
 Correct accounting and controlled allocation failure are separate acceptance
 criteria from preventing the silent host wedges reported in issue #1358.
 
-### A patched module that charges CUDA memory to the cgroup (2026-10-12)
+### A patched module that charges CUDA memory to the cgroup
 
 `data/dmem/memacct-580.patch` ports NVIDIA's `memacct` from 615.71.09 to the
-580.178.04 open modules and adds what GB10 needs: on a chip without dedicated
-video memory, `cudaMalloc` enters RM class `0x3e` (system memory), so the charge
-is taken in `sysmemConstruct` and released in `sysmemDestruct`; the hard-limit
-error (`0x8D`) is translated to `NV_ERR_NO_MEMORY`, because libcuda 580 would
-otherwise report `cudaErrorUnknown`. Measured on this host after loading it:
-the vLLM container's `dmem.current` was 19483439376 B against 19482542080 B in
-`nvidia-smi` for the same process (0.005 %), an over-limit allocation was
-rejected cleanly, and the leak check after release read zero.
-Declared limits: pinned (`cudaHostAlloc`) and managed (`cudaMallocManaged`)
-memory are not charged. The patch is not NVIDIA-supported and not upstreamed;
-you build it with `tools/dmem_reconstruye.sh`, sign it with your own key
-(`tools/dmem_modulo.sh`) and accept the risk of loading it. The files taken
+`580` open-kernel-module branch and adds what GB10 needs: on a chip without
+dedicated video memory, `cudaMalloc` enters RM class `0x3e` (system memory), so
+the charge is taken in `sysmemConstruct` and released in `sysmemDestruct`; the
+hard-limit error (`0x8D`) is translated to `NV_ERR_NO_MEMORY`, because libcuda
+580 would otherwise report `cudaErrorUnknown`; and early exits in
+`vidmemConstruct_IMPL` release the charge to avoid accounting leaks (covered by
+`tests/test_dmem_charge_release.py`).
+
+#### Dynamic build, MOK signing, and install across kernels/drivers
+
+- **`tools/dmem_reconstruye.sh`** builds the five patched modules (`nvidia`,
+  `nvidia-modeset`, `nvidia-uvm`, `nvidia-drm`, `nvidia-peermem`) for any target
+  kernel and matching open-kernel-module tag — not hardcoded to a single kernel
+  or driver release. It checks `git apply --check` first (`--seco` dry-run
+  mode), enforces a thermal guard before compiling, and builds inside a
+  memory-capped transient systemd scope.
+- **`tools/dmem_modulo.sh`** dynamically derives the expected driver version
+  from the target kernel's packaged `nvidia.ko` (or `BB_DMEM_VER`), signs all
+  five `.ko` modules with your enrolled MOK key for Secure Boot, installs them
+  under `/lib/modules/<kernel>/updates/` with `depmod`, and arms
+  `bb-dmem-guardia.service` to automatically roll back `updates/` on boot if
+  `nvidia-smi -L` fails to respond within the bounded deadline. Use
+  `retrocede [--kernel <version>]` to revert cleanly at any time.
+
+#### Verified live state and `dmem` + `memory.max` isolation
+
+- **Live verification (GB10, Secure Boot enabled):** loaded from
+  `/lib/modules/7.0.0-1028-nvidia/updates/nvidia.ko` on driver `580.196.11`,
+  MOK-signed, exposing a `53,794,045,952`-byte (**`50.1 GiB`**) `dmem` region
+  (`nvidia/0000000F:01:00.0/vidmem`). `bb-dmem-guardia.service` verified GPU
+  responsiveness on boot and kept the patched module active.
+- **Measured per-class accounting (2026-10-16, driver API, 12 isolated user scopes):**
+  device memory (`cuMemAlloc` / `cudaMalloc`) charges **`dmem.current`** and is
+  enforced by **`dmem.max`** (not `memory.max`); managed (`cuMemAllocManaged`)
+  and pinned (`cuMemHostAlloc`) memory charge **`memory.current`** and are
+  enforced by **`memory.max`** (OOM kill, exit 137).
+- **Previous container check (2026-10-12, 580.178.04):** vLLM container
+  `dmem.current` read `19,483,439,376` B vs `19,482,542,080` B in `nvidia-smi`
+  (0.005 % delta), over-limit allocations were rejected cleanly, and post-exit
+  `dmem.current` returned to zero.
+- **Policy enforcement (`bb dmem-tope` / `tools/dmem_tope.py`):** checks that
+  live usage and the sum of configured caps (`40 GiB` for the inference engine
+  scope + `8 GiB` for `user.slice`) fit inside the measured `dmem.capacity`
+  before applying `dmem.max` via `sudo -n bb-root-run dmem-tope-aplicar`, and
+  warns whenever `memory.max` is `max`/unreadable (which leaves `managed` and
+  `pinned` allocations uncapped). On the tested host, `user.slice` enforces
+  `8 GiB` `dmem.max` + `72 GiB` `memory.max` to isolate desktop/user workloads
+  from the inference engine's dedicated `bbllmlocal.slice` scope.
+
+Upstream tracking:
+[NVIDIA #1620](https://github.com/NVIDIA/open-gpu-kernel-modules/issues/1620)
+(580 backport request),
+[PR #1621](https://github.com/NVIDIA/open-gpu-kernel-modules/pull/1621)
+(`580` branch backport), and
+[PR #1725](https://github.com/NVIDIA/open-gpu-kernel-modules/pull/1725)
+(zero-FB `sysmem` charging on `main`).
+
+The patch is **not** NVIDIA-supported and not yet merged upstream; you build it,
+sign it with your own MOK key, and accept the risk of loading it. Files derived
 from NVIDIA keep their MIT headers; see `NOTICE`.
 
 ### Reclaim and page migration remain hypotheses

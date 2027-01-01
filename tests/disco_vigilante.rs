@@ -642,3 +642,141 @@ fn cachedir_tag_symlink_is_not_followed() {
     let entry = row(&report, "tree/not_cache");
     assert_eq!(entry[2], "requiere decisión");
 }
+
+fn set_mtime(path: &Path, epoch_secs: i64) {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+    let c_path = CString::new(path.as_os_str().as_bytes()).unwrap();
+    let times = [
+        libc::timespec { tv_sec: epoch_secs, tv_nsec: 0 },
+        libc::timespec { tv_sec: epoch_secs, tv_nsec: 0 },
+    ];
+    let rc = unsafe { libc::utimensat(libc::AT_FDCWD, c_path.as_ptr(), times.as_ptr(), libc::AT_SYMLINK_NOFOLLOW) };
+    assert_eq!(rc, 0, "utimensat failed: {}", std::io::Error::last_os_error());
+}
+
+#[test]
+fn crash_trend_detects_accelerating_streak_via_cli_json() {
+    let scratch = Scratch::new();
+    let reboots = scratch.0.join("reboots.jsonl");
+    let lines = [
+        r#"{"boot_id":"b1","esquema":"bb-reboot/1","journal_danado":true,"duracion_s":36000}"#,
+        r#"{"boot_id":"b2","esquema":"bb-reboot/1","cierre_pid1":true,"duracion_s":500}"#,
+        r#"{"boot_id":"b3","esquema":"bb-reboot/1","panic_linea":"Kernel panic","hora_inicio":"2026-11-01T00:00:00+00:00","hora_fin_registrada":"2026-11-01T03:20:00+00:00"}"#,
+        r#"{"boot_id":"b4","esquema":"bb-reboot/1","cierre_pid1":false,"etiqueta":"CORTE_ABRUPTO","duracion_h":1.111}"#,
+    ];
+    fs::write(&reboots, lines.join("\n") + "\n").unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_bb-disco"))
+        .args(["crash-trend", "--reboots"])
+        .arg(&reboots)
+        .arg("--json")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0), "stderr={}", String::from_utf8_lossy(&output.stderr));
+    let v: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(v["status"], "alert");
+    assert_eq!(v["degradation_trend"]["streak_len"], 3);
+    assert!(v["degradation_trend"]["min_ratio"].as_f64().unwrap() >= 2.0);
+    assert_eq!(v["recent_crashes"].as_array().unwrap().len(), 3);
+    assert_eq!(v["intervals_secs"].as_array().unwrap().len(), 3);
+}
+
+#[test]
+fn crash_trend_negative_non_accelerating_and_ledger_override() {
+    let scratch = Scratch::new();
+    let stable = scratch.0.join("stable.jsonl");
+    fs::write(
+        &stable,
+        [
+            r#"{"boot_id":"s1","esquema":"bb-reboot/1","journal_danado":true,"duracion_s":3600}"#,
+            r#"{"boot_id":"s2","esquema":"bb-reboot/1","journal_danado":true,"duracion_s":3500}"#,
+            r#"{"boot_id":"s3","esquema":"bb-reboot/1","journal_danado":true,"duracion_s":4000}"#,
+        ]
+        .join("\n")
+            + "\n",
+    )
+    .unwrap();
+    let report = disco::crash_trend::analyze(&stable).unwrap();
+    assert_eq!(report["status"], "ok");
+    assert!(report["degradation_trend"].is_null());
+
+    // Valid override removes the first crash from the accelerating streak; invalid cross-boot override is ignored.
+    let overridden = scratch.0.join("overridden.jsonl");
+    fs::write(
+        &overridden,
+        [
+            r#"{"boot_id":"BOOT-1","esquema":"bb-reboot/1","journal_danado":true,"duracion_s":36000}"#,
+            r#"{"boot_id":"boot-2","esquema":"bb-reboot/1","panic_linea":"panic","duracion_s":12000}"#,
+            r#"{"boot_id":"boot1","anula":true,"corrige_linea":1}"#,
+            r#"{"boot_id":"boot-3","esquema":"bb-reboot/1","journal_danado":true,"duracion_s":4000}"#,
+            r#"{"boot_id":"boot-2","anula":true,"corrige_linea":4}"#,
+        ]
+        .join("\n")
+            + "\n",
+    )
+    .unwrap();
+    let report = disco::crash_trend::analyze(&overridden).unwrap();
+    assert_eq!(report["status"], "ok");
+    assert!(report["degradation_trend"].is_null());
+    assert_eq!(report["recent_crashes"].as_array().unwrap().len(), 2);
+    assert_eq!(report["intervals_secs"], serde_json::json!([12000.0, 4000.0]));
+
+    // Malformed JSON fails closed with could_not_run.
+    let corrupt = scratch.0.join("corrupt.jsonl");
+    fs::write(&corrupt, "{not json\n").unwrap();
+    let err = disco::crash_trend::analyze(&corrupt).unwrap_err();
+    assert_eq!(err["status"], "could_not_run");
+}
+
+#[test]
+fn wd_ttl_checks_ttl_expires_prorroga_and_missing_root_read_only() {
+    let scratch = Scratch::new();
+    let missing = scratch.0.join("does-not-exist");
+    let output = Command::new(env!("CARGO_BIN_EXE_bb-disco"))
+        .args(["wd-ttl", "--wd-root"])
+        .arg(&missing)
+        .arg("--json")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0));
+    let v: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(v["wd_mounted"], false);
+    assert_eq!(v["ttl_days"], 30);
+    assert_eq!(v["count"], 0);
+    assert_eq!(v["expired"], serde_json::json!([]));
+
+    let wd = scratch.0.join("wd");
+    let staging = wd.join("respaldos/staging-pre-reset");
+    let quarantine = wd.join("extension/archive/cuarentena");
+    let old_ttl = staging.join("old-ttl");
+    let fresh = staging.join("fresh");
+    let prorroga = staging.join("with-prorroga");
+    let expired_file = quarantine.join("by-expires");
+    let future_file = quarantine.join("future-expires");
+    for d in [&old_ttl, &fresh, &prorroga, &expired_file, &future_file] {
+        fs::create_dir_all(d).unwrap();
+    }
+    fs::write(prorroga.join("PRORROGA"), b"keep\n").unwrap();
+    fs::write(expired_file.join("EXPIRES"), b"2026-12-01\n").unwrap();
+    fs::write(future_file.join("EXPIRES"), b"2027-02-01\n").unwrap();
+
+    // Fixed reference: 2027-01-01T00:00:00Z = 1_798_761_600.
+    let now: i64 = 1_798_761_600;
+    set_mtime(&old_ttl, now - 40 * 86_400);
+    set_mtime(&fresh, now - 5 * 86_400);
+    set_mtime(&prorroga, now - 90 * 86_400);
+    set_mtime(&expired_file, now - 1 * 86_400);
+    set_mtime(&future_file, now - 90 * 86_400);
+
+    let report = disco::wd_ttl::check(&wd, 30, now as u64);
+    assert_eq!(report["wd_mounted"], true);
+    assert_eq!(report["ttl_days"], 30);
+    assert_eq!(report["count"], 2);
+    let expired = report["expired"].as_array().unwrap();
+    assert_eq!(expired.len(), 2);
+    assert!(expired.iter().any(|e| e["path"] == expired_file.to_string_lossy().as_ref() && e["reason"] == "expires_file"));
+    assert!(expired.iter().any(|e| e["path"] == old_ttl.to_string_lossy().as_ref() && e["reason"] == "ttl"));
+    // Strictly read-only: nothing deleted.
+    assert!(old_ttl.exists() && expired_file.exists() && prorroga.exists() && fresh.exists() && future_file.exists());
+}

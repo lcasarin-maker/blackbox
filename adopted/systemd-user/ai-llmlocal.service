@@ -4,7 +4,7 @@ Description=Blackbox local LLM gateway (engine/model driven by /srv/ai/gateway/a
 [Service]
 ExecStartPre=-/usr/bin/docker rm -f llmlocal
 ExecStartPre=/srv/ai/gateway/admission_check_wrapper.sh /srv/ai/gateway/active_engine.json ai-llmlocal
-ExecStart=/usr/bin/python3 /srv/ai/gateway/main.py
+ExecStart=%h/.local/bin/bb-gateway serve
 ExecStop=/usr/bin/docker stop -t 30 llmlocal
 Restart=no
 RestartSec=15

@@ -1,0 +1,10 @@
+[Unit]
+Description=blackbox: grupo periodico cada 15 min (disco, canario-motor cada 30 min)
+
+[Timer]
+OnCalendar=*:0/15
+Persistent=true
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target

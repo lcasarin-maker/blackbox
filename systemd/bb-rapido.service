@@ -1,0 +1,9 @@
+[Unit]
+Description=blackbox: grupo rapido (sample, gpumem-historial, estado-externo, vigilante-motor, memory-monitor)
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'rc=0; for u in blackbox-sample.service bb-gpumem-historial.service bb-estado-externo.service; do systemctl --user start "$u" || { echo "[bb-rapido] failed: $u" >&2; rc=1; }; done; m=$(date +%%-M); if [ $((m %% 2)) -eq 0 ]; then systemctl --user start ai-llmlocal-vigilante.service || { echo "[bb-rapido] failed: ai-llmlocal-vigilante.service" >&2; rc=1; }; fi; if [ $((m %% 5)) -eq 0 ]; then systemctl --user start ai-memory-monitor.service || { echo "[bb-rapido] failed: ai-memory-monitor.service" >&2; rc=1; }; fi; exit "$rc"'
+TimeoutStartSec=120
+Nice=19
+IOSchedulingClass=idle

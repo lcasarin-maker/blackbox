@@ -624,7 +624,7 @@
         "python3",
         "-B",
         "-c",
-        "import os, pwd, shutil, subprocess, sys\nfrom pathlib import Path\nhome = Path(pwd.getpwuid(os.getuid()).pw_dir)\ncands = [os.environ.get('JANOS_BIN', ''), shutil.which('janos') or '', './target/release/janos', './target/debug/janos', str(home / '.local/bin/janos'), str(home / 'data/delfos/bin/janos'), str(home / 'projects/delfos/target/release/janos'), str(home / 'projects/delfos/target/debug/janos')]\nfor c in cands:\n    if c and os.path.isfile(c) and os.access(c, os.X_OK):\n        r = subprocess.run([c, 'drift-check', '--help'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)\n        if r.returncode == 0:\n            os.execv(c, [c, 'drift-check', '--intent', 'INTENT.toml', '--repo', '.', '--hook', 'pre-commit'])\nprint('COULD_NOT_RUN: janos binary with drift-check not found', file=sys.stderr)\nsys.exit(2)"
+        "import os, pwd, shutil, subprocess, sys\nfrom pathlib import Path\nhome = Path(pwd.getpwuid(os.getuid()).pw_dir)\ncands = [os.environ.get('TEMIS_BIN', ''), shutil.which('temis') or '', str(home / '.local/bin/temis'), str(home / 'data/delfos/bin/temis'), str(home / 'projects/delfos/target/release/temis'), str(home / 'projects/delfos/target/debug/temis')]\nfor c in cands:\n    if c and os.path.isfile(c) and os.access(c, os.X_OK):\n        r = subprocess.run([c, 'drift-check', '--help'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)\n        if r.returncode == 0:\n            os.execv(c, [c, 'drift-check', '--intent', 'INTENT.toml', '--repo', '.', '--hook', 'pre-commit'])\nprint('COULD_NOT_RUN: temis binary with drift-check not found', file=sys.stderr)\nsys.exit(2)"
       ],
       "timeout_ms": 120000,
       "cache": false,
@@ -645,7 +645,7 @@
         "python3",
         "-B",
         "-c",
-        "import os, pwd, shutil, subprocess, sys\nfrom pathlib import Path\nhome = Path(pwd.getpwuid(os.getuid()).pw_dir)\ncands = [os.environ.get('JANOS_BIN', ''), shutil.which('janos') or '', './target/release/janos', './target/debug/janos', str(home / '.local/bin/janos'), str(home / 'data/delfos/bin/janos'), str(home / 'projects/delfos/target/release/janos'), str(home / 'projects/delfos/target/debug/janos')]\nfor c in cands:\n    if c and os.path.isfile(c) and os.access(c, os.X_OK):\n        r = subprocess.run([c, 'drift-check', '--help'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)\n        if r.returncode == 0:\n            os.execv(c, [c, 'drift-check', '--intent', 'INTENT.toml', '--repo', '.', '--hook', 'full'])\nprint('COULD_NOT_RUN: janos binary with drift-check not found', file=sys.stderr)\nsys.exit(2)"
+        "import os, pwd, shutil, subprocess, sys\nfrom pathlib import Path\nhome = Path(pwd.getpwuid(os.getuid()).pw_dir)\ncands = [os.environ.get('TEMIS_BIN', ''), shutil.which('temis') or '', str(home / '.local/bin/temis'), str(home / 'data/delfos/bin/temis'), str(home / 'projects/delfos/target/release/temis'), str(home / 'projects/delfos/target/debug/temis')]\nfor c in cands:\n    if c and os.path.isfile(c) and os.access(c, os.X_OK):\n        r = subprocess.run([c, 'drift-check', '--help'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)\n        if r.returncode == 0:\n            os.execv(c, [c, 'drift-check', '--intent', 'INTENT.toml', '--repo', '.', '--hook', 'full'])\nprint('COULD_NOT_RUN: temis binary with drift-check not found', file=sys.stderr)\nsys.exit(2)"
       ],
       "timeout_ms": 120000,
       "cache": false,

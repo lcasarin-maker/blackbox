@@ -1,10 +1,11 @@
 [Unit]
-Description=bb canario funcional del motor de inferencia (interruptor canario_motor; off por defecto)
+Description=bb canario funcional del motor de inferencia (bb-gateway canario; interruptor canario_motor)
+Documentation=file:%h/projects/blackbox/rust/gateway/main.rs
 
 [Service]
 Type=oneshot
 WorkingDirectory=%h/projects/blackbox
-ExecStart=/usr/bin/python3 -m tools.canario_motor --paso
+ExecStart=/usr/bin/python3 -c 'import datetime,json,os,pathlib,subprocess,sys; data=pathlib.Path(os.environ.get("BLACKBOX_DATA",str(pathlib.Path.home()/".local/share/blackbox"))); ip=data/"interruptores.json"; modo=(json.loads(ip.read_text("utf-8")).get("modos",{}).get("canario_motor","off") if ip.exists() else "off"); sys.exit(0) if modo=="off" else None; sys.exit("UNSUPPORTED: canario_motor has no actuar mode") if modo=="actuar" else None; p=subprocess.run([str(pathlib.Path.home()/".local/bin/bb-gateway"),"canario","--url","http://127.0.0.1:8000","--model","llmlocal","--json"],capture_output=True,text=True,timeout=180); doc=json.loads(p.stdout) if p.stdout.strip().startswith("{") else {"overall_status":"NOT_COLLECTED","stderr":p.stderr.strip()}; ov=doc.get("overall_status","NOT_COLLECTED"); row={"ts":datetime.datetime.now(datetime.timezone.utc).isoformat(),"modo":modo,"estado_general":ov,"habria_actuado":ov=="FALLA",**doc}; out=data/"interruptores/canario_motor.jsonl"; out.parent.mkdir(parents=True,exist_ok=True); fh=out.open("a",encoding="utf-8"); fh.write(json.dumps(row,ensure_ascii=False)+chr(10)); fh.close(); print(json.dumps(row,ensure_ascii=False)); sys.exit(p.returncode)'
 TimeoutStartSec=240
 MemoryMax=128M
 Nice=10

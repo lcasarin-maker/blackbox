@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# dmem_modulo.sh -- instala, mide y RETROCEDE el modulo NVIDIA 580.178.04 con memacct portado
+# dmem_modulo.sh -- instala, mide y RETROCEDE el modulo NVIDIA abierto con memacct portado
 # (FEATURE-DMEM-PARCHE-REGION-Y-COBRO-SYSMEM-GB10-01). Lo corre Luis con sudo y la consola a mano.
 #
 #   sudo bash tools/dmem_modulo.sh estado [--kernel V]    # que hay hoy (en V, por defecto el kernel en marcha); no cambia nada
@@ -26,7 +26,13 @@ LLAVE_PUB=${BB_DMEM_LLAVE_PUB:-/var/lib/shim-signed/mok/MOK.der}
 SIGN=${BB_DMEM_SIGN:-/usr/src/linux-headers-$(uname -r)/scripts/sign-file}
 DEPMOD=${BB_DMEM_DEPMOD:-depmod}
 MODS=(nvidia nvidia-modeset nvidia-uvm nvidia-drm nvidia-peermem)
-VER_ESPERADA=580.178.04
+# Version esperada derivada dinamicamente del modulo de Canonical del kernel objetivo (nunca fija).
+ver_esperada() {
+    if [ -n "${BB_DMEM_VER:-}" ]; then echo "$BB_DMEM_VER"; return 0; fi
+    modinfo -F version "$MODDIR/kernel/nvidia-580-open/nvidia.ko" 2>/dev/null \
+        || cat /sys/module/nvidia/version 2>/dev/null \
+        || true
+}
 UNIDAD=/etc/systemd/system/bb-dmem-guardia.service
 NVSMI_TIMEOUT=${BB_DMEM_NVSMI_TIMEOUT:-10}   # tope de CADA nvidia-smi: un driver colgado no cuelga la guardia
 GUARDIA_PLAZO=${BB_DMEM_GUARDIA_PLAZO:-120}  # segundos de reintentos antes de retroceder
@@ -88,10 +94,13 @@ cmd_firma() {
     [ -x "$SIGN" ] || die "falta $SIGN"
     [ -r "$LLAVE_PRIV" ] || die "no puedo leer $LLAVE_PRIV (root)"
     mkdir -p "$ESTADO/firmados"
+    local ver_obj
+    ver_obj=$(ver_esperada)
+    [ -n "$ver_obj" ] || die "no pude determinar la version del driver de Canonical para $(basename "$MODDIR")"
     for m in "${MODS[@]}"; do
         f="$src/$m.ko"; [ -f "$f" ] || die "falta $f"
         grep -q "^vermagic:.*$(uname -r)" < <(modinfo "$f") || die "$f no es para $(uname -r)"
-        grep -q "^version:.*$VER_ESPERADA" < <(modinfo "$f") || die "$f no es la version $VER_ESPERADA"
+        grep -q "^version:.*$ver_obj" < <(modinfo "$f") || die "$f no es la version $ver_obj"
         cp "$f" "$ESTADO/firmados/$m.ko"
         "$SIGN" sha256 "$LLAVE_PRIV" "$LLAVE_PUB" "$ESTADO/firmados/$m.ko"
         grep -q "^sig_key:" < <(modinfo "$ESTADO/firmados/$m.ko") || die "$m no quedo firmado"

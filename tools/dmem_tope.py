@@ -113,6 +113,17 @@ def avisos(memory_max: Mapping[str, str | None]) -> list[str]:
             if valor is None or valor == "max"]
 
 
+def _memory_max_efectivo(rutas: tuple[Path, ...]) -> str | None:
+    """Devuelve el tope numerico mas bajo entre las rutas, 'max' si solo hay 'max', o None si ninguna se lee."""
+    valores = [v for p in rutas if (v := _lee(p).strip())]
+    if not valores:
+        return None
+    numericos = [int(v) for v in valores if v.isdigit()]
+    if numericos:
+        return str(min(numericos))
+    return "max" if "max" in valores else valores[0]
+
+
 def mide(raiz: Path = CGROUP, proc: Path = Path("/proc")) -> dict[str, Any]:
     region = lee_region(_lee(raiz / "dmem.capacity"))
     ruta = cgroup_motor(proc)
@@ -122,8 +133,11 @@ def mide(raiz: Path = CGROUP, proc: Path = Path("/proc")) -> dict[str, Any]:
             consumo["motor"] = lee_consumo(_lee(raiz / ruta.lstrip("/") / "dmem.current"), region[0])
         consumo["user"] = lee_consumo(_lee(raiz / "user.slice" / "dmem.current"), region[0])
     motor = (raiz / ruta.lstrip("/") / "memory.max") if ruta else None
-    usuario = raiz / "user.slice" / f"user-{os.getuid()}.slice" / "memory.max"
-    memory_max = {quien: (_lee(p).strip() or None) if p else None for quien, p in (("motor", motor), ("user", usuario))}
+    usuario = (raiz / "user.slice" / f"user-{os.getuid()}.slice" / "memory.max", raiz / "user.slice" / "memory.max")
+    memory_max = {
+        "motor": (_lee(motor).strip() or None) if motor else None,
+        "user": _memory_max_efectivo(usuario),
+    }
     return {"capacidad": region[1] if region else None, "consumo": consumo, "memory_max": memory_max}
 
 

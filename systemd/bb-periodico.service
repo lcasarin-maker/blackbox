@@ -1,0 +1,9 @@
+[Unit]
+Description=blackbox: grupo periodico (canario-motor cada 30 min, disco cada 15 min)
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'rc=0; m=$(date +%%-M); if [ "$m" -lt 15 ] || { [ "$m" -ge 30 ] && [ "$m" -lt 45 ]; }; then systemctl --user start bb-canario-motor.service || { echo "[bb-periodico] failed: bb-canario-motor.service" >&2; rc=1; }; fi; systemctl --user start bb-disco.service || { echo "[bb-periodico] failed: bb-disco.service" >&2; rc=1; }; exit "$rc"'
+TimeoutStartSec=2400
+Nice=19
+IOSchedulingClass=idle

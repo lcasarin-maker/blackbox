@@ -1,0 +1,15 @@
+[Unit]
+Description=bb guardia estilo gpuoom (bb-watch gpuoom)
+Documentation=file:%h/projects/blackbox/rust/watch/gpuoom.rs
+
+[Service]
+Type=simple
+WorkingDirectory=%h/projects/blackbox
+ExecStart=%h/.local/bin/bb-watch gpuoom --daemon
+ExecStopPost=-%h/projects/blackbox/bin/bb-parada-diagnostico %n $EXIT_STATUS $SERVICE_RESULT
+Restart=on-failure
+RestartSec=5
+MemoryMax=64M
+
+[Install]
+WantedBy=default.target

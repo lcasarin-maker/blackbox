@@ -375,25 +375,28 @@ disco.
 | `~/.config/systemd/user/app-gnome-.scope.d/99-blackbox-escritorio.conf` | nivel 6: **la ventana** donde se escribe. Prefijo truncado: alcanza al scope lleve el pid que lleve. |
 | `~/.config/systemd/user/snap.antigravity.antigravity-.scope.d/99-blackbox-escritorio.conf` | nivel 7: el editor del episodio del 2026-09-25. Prefijo **derivado del journal**, no verificado sobre unit viva. |
 | `/usr/local/bin/nvrm-watch.sh` | su cuerpo. Estaba en /usr/local/bin sin versionar en ningun sitio. |
-| `~/.config/systemd/user/ai-memory-monitor.service` | monitor de memoria cada 5 min que `bb scan` lee. |
-| `~/.config/systemd/user/ai-memory-monitor.timer` | su cadencia. |
-| `~/.config/systemd/user/ai-llmlocal.service` | corre `main.py` del gateway y levanta el contenedor `llmlocal`; sustituye a la unidad retirada del servidor local. |
-| `~/.config/systemd/user/ai-llmlocal-vigilante.service` | ejecuta `bin/bb-vigilante-motor`; sin esta unit el motor colgado (chat mudo, `/v1/models` en 200) no lo reinicia nadie. |
-| `~/.config/systemd/user/ai-llmlocal-vigilante.timer` | su cadencia: cada 2 min tras 5 min de arranque. |
+| `~/.config/systemd/user/ai-memory-monitor.service` | monitor de memoria cada 5 min que `bb scan` lee (disparado por `bb-rapido.timer`). |
+| `~/.config/systemd/user/ai-llmlocal.service` | corre `~/.local/bin/bb-gateway serve` y levanta el contenedor `llmlocal`; sustituye al gateway Python anterior. |
+| `~/.config/systemd/user/ai-llmlocal-vigilante.service` | ejecuta `bin/bb-vigilante-motor` (disparado por `bb-rapido.timer`); sin esta unit el motor colgado (chat mudo, `/v1/models` en 200) no lo reinicia nadie. |
 | `~/.config/systemd/user/atom-gpu-telemetry.service` | la telemetria termica de este repo (`tools/atom_gpu_telemetry.py`). |
 | `~/.config/systemd/user/app-bb-trabajo.slice` | agrupa trabajos en `app.slice` con `CPUQuota=400%`; el regulador baja y restaura esa cuota en runtime. |
-| `~/.config/systemd/user/bb-regulador-termico.service` | ajusta la cuota CPU de `app-bb-trabajo.slice`; al arrancar, detenerse o perder telemetría, restaura 400 %. |
-| `~/.config/systemd/user/blackbox-sample.service` | el muestreo propio de bb. |
-| `~/.config/systemd/user/blackbox-sample.timer` | su cadencia. |
-| `~/.config/systemd/user/blackbox-drift.service` | corre `bb drift`; hasta el 2026-09-28 era comando manual, sin instrumentar. |
-| `~/.config/systemd/user/blackbox-drift.timer` | su cadencia: una vez al día. |
-| `~/.config/systemd/user/bb-reboot-verdict.service` | corre `tools/reboot_verdict.py --pendientes --escribe` y agrega a `~/.local/share/blackbox/reboots.jsonl` la fila de cada boot terminado que aun no la tiene (no solo el anterior: del 2026-10-30 al 2026-11-02 solo 8 de 32 boots tenian fila); idempotente por `boot_id`, append-only, nunca el arranque vivo. |
-| `~/.config/systemd/user/bb-reboot-verdict.timer` | su cadencia: dos veces por arranque, a los 20 s (los boots de 5-85 s del 2026-10-30 al 2026-11-02 no llegaban a 3 min) y a los 3 min, ANTES de que el consumidor lea la fila de `reboots.jsonl` que esta unidad escribe (su lector corre a los 4 min). |
-| `~/.config/systemd/user/bb-aviso-gpu-reset.service` | oneshot de `python3 -m tools.aviso_gpu_reset`; lleva `DBUS_SESSION_BUS_ADDRESS` para `notify-send`. Sin instalar (DEBT-BB-AVISO-GPU-RESET-UNIDAD-NUEVA-SIN-INSTALAR-01). |
-| `~/.config/systemd/user/bb-aviso-gpu-reset.timer` | su cadencia: a los 60 s (la secuencia medida aparece a los 21-28 s), 3 min y 10 min para reintentar el aviso si aun no habia sesion grafica; una fila por `boot_id`, las corridas extra no repiten. |
-| `~/.config/systemd/user/bb-modulo-nvidia-registro.service` | corre `tools/modulo_nvidia_registro.py --escribe`: una linea por arranque (ruta de `modinfo -n nvidia`, sha256, version, srcversion, bajo `/updates/` o no) en `~/.local/share/blackbox/modulo_nvidia_por_arranque.jsonl`; solo-anexar, idempotente por `boot_id`. Sin instalar (DEBT-BB-MODULO-NVIDIA-REGISTRO-UNIDAD-SIN-INSTALAR-01). |
-| `~/.config/systemd/user/bb-modulo-nvidia-registro.timer` | su cadencia: a los 5 s, 20 s y 60 s del arranque, porque el modulo cargado solo se lee en vivo. |
-| `~/.config/systemd/user/bb-aviso-termico.service` | corre `python3 -m tools.aviso_termico` de forma continua (reinicio en fallo); lleva `DBUS_SESSION_BUS_ADDRESS` porque un servicio de usuario no siempre hereda el bus de notificaciones. |
+| `~/.config/systemd/user/bb-watch-thermal.service` | daemon Rust unificado (`bb-watch thermal --daemon`): avisos `notify-send` por calor sostenido / >100 °C y regulación CPU de `app-bb-trabajo.slice` (restaura 400 % al iniciar, detenerse o perder telemetría). Sustituye a `bb-aviso-termico.service` y `bb-regulador-termico.service`. |
+| `~/.config/systemd/user/bb-vigilante-gpuoom.service` | daemon Rust (`bb-watch gpuoom --daemon`): guardia OOM por prioridad con `interruptores.json`, `gpuoom.jsonl` y debounce sostenido de 3 s. |
+| `~/.config/systemd/user/bb-rapido.service` | runner consolidado cada 1 min (`blackbox-sample`, `bb-gpumem-historial`, `bb-estado-externo`, `ai-llmlocal-vigilante` cada 2 min, `ai-memory-monitor` cada 5 min). |
+| `~/.config/systemd/user/bb-rapido.timer` | su cadencia consolidada (1 min). |
+| `~/.config/systemd/user/bb-periodico.service` | runner consolidado cada 15 min (`bb-canario-motor` en `:00`/`:30` y `bb-disco` cada 15 min). |
+| `~/.config/systemd/user/bb-periodico.timer` | su cadencia consolidada (15 min). |
+| `~/.config/systemd/user/bb-diario.service` | runner consolidado diario (`blackbox-drift`, `bb-dmem-monitor`, `bb-dmem-tope`, `bb-huella`, `bb-disco crash-trend`, `bb-disco wd-ttl` y `bb-monitor-distros` los lunes). |
+| `~/.config/systemd/user/bb-diario.timer` | su cadencia consolidada (diaria `04:15`). |
+| `~/.config/systemd/user/bb-arranque.service` | runner consolidado de arranque (`bb-modulo-nvidia-registro`, `bb-reboot-verdict`, `bb-aviso-gpu-reset`, `bb-reloj-arranque`). |
+| `~/.config/systemd/user/bb-arranque.timer` | su cadencia consolidada (90 s tras el arranque). |
+| `~/.config/systemd/user/bb-medidor-energia.service` | muestreo de energía externa desde enchufe inteligente (`tools/medidor_energia.py`). |
+| `~/.config/systemd/user/bb-medidor-energia.timer` | su cadencia (1 s). |
+| `~/.config/systemd/user/blackbox-sample.service` | el muestreo propio de bb (disparado por `bb-rapido.timer`). |
+| `~/.config/systemd/user/blackbox-drift.service` | corre `bb drift` (disparado por `bb-diario.timer`). |
+| `~/.config/systemd/user/bb-reboot-verdict.service` | corre `tools/reboot_verdict.py --pendientes --escribe` y agrega a `~/.local/share/blackbox/reboots.jsonl` la fila de cada boot terminado que aun no la tiene (disparado por `bb-arranque.timer`). |
+| `~/.config/systemd/user/bb-aviso-gpu-reset.service` | oneshot de `python3 -m tools.aviso_gpu_reset` con `DBUS_SESSION_BUS_ADDRESS` para `notify-send` (disparado por `bb-arranque.timer`). |
+| `~/.config/systemd/user/bb-modulo-nvidia-registro.service` | corre `tools/modulo_nvidia_registro.py --escribe` en `~/.local/share/blackbox/modulo_nvidia_por_arranque.jsonl` (disparado por `bb-arranque.timer`). |
 | `~/.config/systemd/user/bb-guardia-proceso.service` | corre `bin/bb-guardia-proceso`, que frena a un proceso desbocado antes de que tumbe la maquina. Desplegado sin adoptar hasta el 2026-10-12. |
 | `/srv/@BB_GATEWAY@/gateway/admission_check_wrapper.sh` | el `ExecStartPre` del motor: lee `admission_check_gb` de `active_engine.json` y llama a `admission_check.sh`. Es la mitad del veto de memoria que no estaba en el repo. |
 | `/srv/@BB_GATEWAY@/gateway/main.py` | lanzador del motor local: `CONTAINER_NAME` y el arranque del contenedor `llmlocal`. Copia versionada de `/srv/ai/gateway/main.py` (ver CHORE-RENOMBRAR-LLM-LOCAL-01). |

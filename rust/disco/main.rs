@@ -1,7 +1,9 @@
 //! Disk watcher: measure, decide the alert level, run a read-only cleanup review, send one notice per level change.
 //! The only files it writes are its own state and reports, inside its state directory.
 pub mod attrib;
+pub mod crash_trend;
 mod review;
+pub mod wd_ttl;
 
 use serde_json::{Value, json};
 use std::ffi::CString;
@@ -333,7 +335,7 @@ pub fn send_ntfy(channel_file: &Path, curl: &Path, message: &str) -> Result<(), 
     } else { Err("curl failed or returned a non-2xx response".into()) }
 }
 
-const USAGE: &str = "usage: bb-disco [--dry-run] [--root DIR] [--state-dir DIR]";
+const USAGE: &str = "usage: bb-disco [--dry-run] [--root DIR] [--state-dir DIR]\n       bb-disco crash-trend [--reboots PATH] [--json]\n       bb-disco wd-ttl [--wd-root PATH] [--ttl-days N] [--json]";
 
 #[cfg_attr(test, allow(dead_code))]
 fn main() -> ExitCode {
@@ -341,6 +343,18 @@ fn main() -> ExitCode {
     let data = std::env::var_os("BLACKBOX_DATA")
         .map(PathBuf::from)
         .unwrap_or_else(|| home.join(".local/share/blackbox"));
+    let mut args = std::env::args_os().skip(1).peekable();
+    match args.peek().and_then(|a| a.to_str()) {
+        Some("crash-trend") => {
+            args.next();
+            return crash_trend::cli(args, &data);
+        }
+        Some("wd-ttl") => {
+            args.next();
+            return wd_ttl::cli(args);
+        }
+        _ => {}
+    }
     let mut cfg = Config {
         root: PathBuf::from("/"),
         scan_roots: Vec::new(),
@@ -348,7 +362,6 @@ fn main() -> ExitCode {
         review_budget: Duration::from_secs(1800),
         dry_run: false,
     };
-    let mut args = std::env::args_os().skip(1);
     while let Some(arg) = args.next() {
         match (arg.to_str(), arg.to_str() == Some("--dry-run")) {
             (_, true) => cfg.dry_run = true,

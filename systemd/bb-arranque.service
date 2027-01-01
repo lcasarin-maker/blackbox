@@ -1,0 +1,9 @@
+[Unit]
+Description=blackbox: grupo de arranque (modulo-nvidia-registro, reboot-verdict, aviso-gpu-reset, reloj-arranque)
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'rc=0; for u in bb-modulo-nvidia-registro.service bb-reboot-verdict.service bb-aviso-gpu-reset.service bb-reloj-arranque.service; do systemctl --user start "$u" || { echo "[bb-arranque] failed: $u" >&2; rc=1; }; done; exit "$rc"'
+TimeoutStartSec=720
+Nice=19
+IOSchedulingClass=idle

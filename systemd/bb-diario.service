@@ -1,0 +1,10 @@
+[Unit]
+Description=blackbox: grupo diario (drift, dmem-monitor, dmem-tope, huella, crash-trend, wd-ttl; monitor-distros lunes)
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/projects/blackbox
+ExecStart=/bin/sh -c 'rc=0; for u in blackbox-drift.service bb-dmem-monitor.service bb-dmem-tope.service bb-huella.service; do systemctl --user start "$u" || { echo "[bb-diario] failed: $u" >&2; rc=1; }; done; "%h/.local/bin/bb-disco" crash-trend --json || { echo "[bb-diario] failed: bb-disco crash-trend" >&2; rc=1; }; "%h/.local/bin/bb-disco" wd-ttl --json || { echo "[bb-diario] failed: bb-disco wd-ttl" >&2; rc=1; }; if [ "$(date +%%u)" = 1 ]; then systemctl --user start bb-monitor-distros.service || { echo "[bb-diario] failed: bb-monitor-distros.service" >&2; rc=1; }; fi; exit "$rc"'
+TimeoutStartSec=900
+Nice=19
+IOSchedulingClass=idle

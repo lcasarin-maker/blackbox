@@ -146,6 +146,14 @@ def test_mide_lee_los_dos_consumos_y_se_calla_sin_region(tmp_path):
     (proc2 / "4242" / "comm").write_text("otro\n", encoding="utf-8")  # sin proceso del motor
     sin_motor = dt.mide(raiz2, proc2)
     assert sin_motor["consumo"] == {"motor": None, "user": 5 * dt.GIB} and sin_motor["memory_max"]["motor"] is None
+    (raiz / "user.slice" / "memory.max").write_text("77309411328\n", encoding="utf-8")
+    con_padre = dt.mide(raiz, proc)
+    assert con_padre["memory_max"]["user"] == "77309411328" and dt.avisos(con_padre["memory_max"]) == []
+    (raiz / "user.slice" / f"user-{os.getuid()}.slice" / "memory.max").write_text("8589934592\n", encoding="utf-8")
+    assert dt.mide(raiz, proc)["memory_max"]["user"] == "8589934592"
+    (raiz / "user.slice" / f"user-{os.getuid()}.slice" / "memory.max").write_text("max\n", encoding="utf-8")
+    (raiz / "user.slice" / "memory.max").write_text("max\n", encoding="utf-8")
+    assert dt.mide(raiz, proc)["memory_max"]["user"] == "max"
 
 
 @pytest.mark.parametrize("value, expected", [("²", None), ("١", None), ("9" * 5000, None), ("0007", 7)])

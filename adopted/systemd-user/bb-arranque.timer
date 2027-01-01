@@ -1,0 +1,9 @@
+[Unit]
+Description=blackbox: grupo de arranque (90 s tras boot)
+
+[Timer]
+OnBootSec=90s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

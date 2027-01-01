@@ -1,0 +1,23 @@
+[Unit]
+Description=blackbox: thermal alerts and CPU quota governor (bb-watch thermal)
+Documentation=file:%h/projects/blackbox/rust/watch/thermal.rs
+After=atom-gpu-telemetry.service app-bb-trabajo.slice
+Wants=atom-gpu-telemetry.service app-bb-trabajo.slice
+
+[Service]
+Type=simple
+WorkingDirectory=%h/projects/blackbox
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
+ExecStart=%h/.local/bin/bb-watch thermal --daemon
+ExecStopPost=%h/.local/bin/bb-watch thermal --recover
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=20s
+KillMode=mixed
+MemoryMax=64M
+CPUQuota=10%
+TasksMax=16
+Nice=10
+
+[Install]
+WantedBy=default.target
