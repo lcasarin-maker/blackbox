@@ -10,4 +10,4 @@ WorkingDirectory=%h/projects/blackbox
 RuntimeDirectory=bb-estado-externo
 # Without this a oneshot unit deletes the directory, and the file, on exit.
 RuntimeDirectoryPreserve=yes
-ExecStart=/usr/bin/python3 -m tools.estado_externo --traer %h/.local/share/blackbox/externo/testigo.json --destino %t/bb-estado-externo/estado_externo.json
+ExecStart=%h/.local/bin/bb-ops estado-externo --traer %h/.local/share/blackbox/externo/testigo.json --destino %t/bb-estado-externo/estado_externo.json

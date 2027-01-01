@@ -1,0 +1,44 @@
+# Línea de órdenes, ronda 2 (BLACKBOX_DATA temporal, sin interruptores: todo en off)
+$ bb-ops --help
+usage:
+rc=0
+$ bb-ops huella --help
+usage:
+rc=0
+$ bb-ops huella --paso extra
+bb-ops: unknown subcommand or arguments: huella --paso extra
+rc=2
+$ bb-ops aviso-earlyoom --help
+usage:
+rc=0
+$ bb-ops dmem-monitor --once
+bb-ops: unknown subcommand or arguments: dmem-monitor --once
+rc=2
+$ bb-ops reloj --prueba
+bb-ops: unknown subcommand or arguments: reloj --prueba
+rc=2
+$ bb-ops monitor-distros --paso
+null
+rc=0
+$ BLACKBOX_DATA=<temporal> bb-ops huella --paso   # off
+rc=0 archivos_escritos=0
+
+# Ronda 2, 2027-01-01. BLACKBOX_DATA temporal; nada se escribió en ~/.local/share/blackbox.
+## Fuentes reales con la redirección apagada (sólo lectura de páginas públicas)
+$ git -c http.followRedirects=false ls-remote -- <url> HEAD        # por cada repo de data/distros_alternas.json
+9 de 10: rc=0 con una línea SHA<TAB>HEAD
+straylight-nixos: rc=128 "Repository not found", igual con followRedirects=true
+$ curl --silent --fail --proto =https --url https://forums.developer.nvidia.com/t/<id>.json   # los 3 hilos
+http 200 con posts_count
+## bb-ops monitor-distros --paso, con copia del estado real
+rc=0; 11 sin_cambio, 1 cambio (un hallazgo en la bandeja temporal), no_recogidas: kairos, omarchy-dragon, straylight-nixos
+## bb-ops estado-externo: documento real ya publicado como entrada, scp sustituido por una copia local
+{"destino":"<temporal>/out/estado_externo.json","estado":"OK","vigente":true}
+rc=0
+## bb-ops estado-externo: documento construido por tools/estado_externo.py (valores sintéticos), scp sustituido
+{"destino":"<temporal>/out.json","estado":"OK","vigente":true}
+rc=0
+## scp real acepta el separador de opciones
+$ scp -s -q -B -p -o ConnectTimeout=10 -- <origen local> <destino local>
+rc=0
+# bb-ops reloj --arranque no se corrió: carga la GPU.

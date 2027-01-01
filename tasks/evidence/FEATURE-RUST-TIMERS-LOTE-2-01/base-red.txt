@@ -1,0 +1,15 @@
+# Rojo de base (80c7c3fb): binario que las unidades ejecutan, sin los cuatro subcomandos
+$ git show 80c7c3fb:rust/ops/main.rs | grep -cE "\"(huella|reloj|estado-externo|monitor-distros)\""
+0
+$ ~/.local/bin/bb-ops huella --paso
+bb-ops: unknown subcommand 'huella'
+rc=2
+$ ~/.local/bin/bb-ops reloj --arranque
+bb-ops: unknown subcommand 'reloj'
+rc=2
+$ ~/.local/bin/bb-ops estado-externo --traer x.json
+bb-ops: unknown subcommand 'estado-externo'
+rc=2
+$ ~/.local/bin/bb-ops monitor-distros --paso
+bb-ops: unknown subcommand 'monitor-distros'
+rc=2

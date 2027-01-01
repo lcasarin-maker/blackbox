@@ -1,0 +1,49 @@
+# Criterio de cierre sobre caadcdc6f58b54f7ffad6f040ccf5f690eef5814, árbol limpio (entradas sin commit: 0)
+$ cargo test --locked --bin bb-ops
+running 42 tests
+test common::tests::the_deadline_covers_a_child_that_never_reads_stdin ... ok
+test common::tests::writes_keep_permissions_never_follow_and_clean_only_their_own ... ok
+test distros::tests::an_unusable_state_is_an_error_and_stays_as_it_was ... ok
+test distros::tests::finding_matches_the_golden_contract_and_the_node_hash ... ok
+test distros::tests::marks_come_only_from_valid_answers ... ok
+test distros::tests::one_finding_per_change_and_a_failed_reading_keeps_the_mark ... ok
+test distros::tests::one_pass_at_a_time ... ok
+test distros::tests::readings_fit_the_budget_and_the_rest_is_recorded_as_missed ... ok
+test distros::tests::the_real_commands_follow_no_redirect ... ok
+test distros::tests::the_whole_list_is_checked_before_the_first_reading ... ok
+test estado_externo::tests::both_producer_shapes_pass_and_any_common_field_missing_keeps_the_previous_file ... ok
+test estado_externo::tests::fields_of_one_producer_are_optional_but_typed ... ok
+test estado_externo::tests::freshness_is_computed_here_and_never_copied ... ok
+test estado_externo::tests::hostile_configuration_never_reaches_scp ... ok
+test estado_externo::tests::only_a_complete_valid_document_replaces_the_previous_one ... ok
+test estado_externo::tests::the_remote_interval_and_types_are_bounded ... ok
+test huella::tests::differences_label_lost_and_recovered_readings ... ok
+test huella::tests::drm_declarations_and_foreign_override ... ok
+test huella::tests::every_probe_reports_without_inventing_and_serial_never_enters ... ok
+test huella::tests::free_text_from_an_earlier_pass_never_reaches_the_log ... ok
+test huella::tests::graphical_session_respects_both_budgets ... ok
+test huella::tests::graphical_session_states_and_ambiguity ... ok
+test huella::tests::gsp_verdict_has_three_states ... ok
+test huella::tests::hardware_trees_keep_the_python_shapes ... ok
+test huella::tests::ready_to_reboot_blocks_on_initrd_modules_dpkg_and_follows_grub ... ok
+test huella::tests::staff_recommendations_are_never_true_by_default ... ok
+test huella::tests::step_records_first_and_changes_only_and_off_touches_nothing ... ok
+test common::tests::run_bounded_enforces_deadline_output_cap_and_file_cap ... ok
+test huella::tests::unsigned_dkms_module_under_secure_boot_blocks ... ok
+test common::tests::a_notification_is_bounded_and_its_failure_is_returned ... ok
+test reloj::tests::episodes_are_kept_once_and_survive_rotation ... ok
+test reloj::tests::exit_code_forgives_only_a_load_blocked_by_other_processes ... ok
+test huella::tests::the_last_read_value_survives_a_failed_reading ... ok
+test tests::dmem_monitor_and_tope_logic ... ok
+test tests::earlyoom_burst_grouping_and_formatting ... ok
+test tests::gpu_reset_journal_parser_and_nvidia_fields ... ok
+test tests::gpumem_report_and_history_dedup ... ok
+test tests::help_and_unknown_arguments_start_nothing ... ok
+test tests::medidor_energia_parses_shelly_and_tasmota ... ok
+test reloj::tests::boot_records_by_switch_and_alerts_only_when_stuck ... ok
+test common::tests::nothing_of_the_process_group_outlives_the_call ... ok
+test reloj::tests::probe_rejects_anything_but_a_whole_verdict_with_its_evidence_and_code ... ok
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.53s
+rc=0
+$ git diff --check 80c7c3fb...HEAD
+rc=0

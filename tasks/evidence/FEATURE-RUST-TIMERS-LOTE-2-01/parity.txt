@@ -1,0 +1,11 @@
+# Huella en el host real, sólo lectura (ronda 2, 2027-01-01)
+# La salida cruda describe el hardware de la máquina y no se publica; se borró tras comparar.
+$ cp ~/.local/share/blackbox/huella_host.json $D/data/            # estado anterior (escrito por Python), copia temporal
+$ BLACKBOX_DATA=$D/data target/debug/bb-ops huella --paso         # interruptor huella_host=observar sólo en $D
+rc=0
+filas registradas=0, diferencias=0 (la depuración del estado anterior no genera diferencias espurias)
+sondas=18 ultima_valida=[]
+gpu_gsp: veredicto=disponible lineas=4 errores=0 ultima=["gsp","rpc"]
+arranque: dpkg_consistente=true listo_para_reiniciar=true secure_boot=true
+primera pasada: el nombre del equipo seguía en huella_host.json (driver_nvidia, usuario@equipo del módulo compilado aquí)
+tras corregirlo: nombre del equipo ausente, nombre de usuario ausente

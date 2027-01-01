@@ -1,0 +1,10 @@
+$ cargo clippy --locked --bin bb-ops --all-targets --message-format=short   # avisos en rust/ops
+rust/ops/common.rs:123:12: warning: this block may be rewritten with the `?` operator
+rust/ops/common.rs:231:19: warning: casting to the same type is unnecessary (`u8` -> `u8`): help: try: `c`
+rust/ops/dmem.rs:200:9: warning: this `if` statement can be collapsed
+rust/ops/earlyoom.rs:169:5: warning: consider using `sort_by_key`
+rust/ops/energia.rs:97:13: warning: the following explicit lifetimes could be elided: 'a
+rust/ops/gpumem.rs:268:9: warning: this `if` statement can be collapsed
+# git blame atribuye las seis líneas avisadas a la base 80c7c3fb; no hay avisos en líneas nuevas
+$ rustfmt --edition 2024 --check rust/ops/{common,distros,estado_externo,huella,reloj}.rs
+rc=0
