@@ -191,8 +191,8 @@ El arranque reintenta `READY` sin plazo cuando la cola está llena; `TimeoutStar
 systemd falle la unidad antes de que el vigilante esté listo. El self-check conserva su plazo propio.
 Un error previo a `READY` que no sea saturación, si aparece después del self-check, termina el proceso
 y provoca el reinicio por `FailureAction`, igual que antes. El guion limita la espera de arranque y, si
-sigue `activating`, pide detener la unidad antes de restaurar el respaldo. Mantiene un candado exclusivo
-sin espera durante activación o vuelta atrás.
+sigue `activating`, pide detener la unidad antes de restaurar el respaldo. La activación toma el candado
+sin espera; la vuelta atrás espera hasta 50 s por una orden con efectos pendiente y avisa antes de esperar.
 
 El escalón conserva la hora original de lectura de PSI, descarta muestras de
 más de 30 s y vuelve a comprobar la PSI global y la ocupación de la slice después del mapa y la captura.
@@ -202,6 +202,31 @@ Hallazgos restantes de ronda 2: el límite de `spawn` y los descendientes que ab
 pendientes porque requieren rediseñar el aislamiento de subprocesos; la validación profunda del origen
 queda pendiente porque no interviene en la selección; los diagnósticos heredados en español se conservan
 por compatibilidad con consumidores y se revisarán por separado.
+
+Condiciones de activación votadas (2027-01-01): la coordinación ejecutará `activate.sh` una sola vez,
+bajo supervisión y sin que nadie más toque esos archivos, interruptores ni unidades; después el guion se
+borra. Correcciones de ronda 4 en `activate.sh`: `HUP`, `INT` y `TERM` disparan la vuelta atrás automática
+incluso en las esperas largas y se ignoran si se repiten durante ella; todo final con la ventana abierta
+restaura o anuncia el fallo; la instalación y la reposición usan copia verificada en el mismo directorio y
+renombrado atómico (`mv -Tf`); la vuelta atrás comprueba el contenido de unidad y binario y sólo retira
+`00-activation.conf` tras acreditar la unidad anterior `active` con su `ExecStart`.
+
+El muestreo de latido durante 45 s puede rechazar una ejecución sana: el presupuesto de vuelta alcanza 336 s.
+
+Fuera del alcance de `activate.sh` (anotados sin código nuevo bajo las condiciones votadas):
+
+- Escritura ajena simultánea sobre la unidad, el drop-in o el binario fuera del candado de activación.
+- Respaldo en `/var/backups/bb-usable.*` manipulado, borrado o con `execstart` alterado externamente.
+- Entorno hostil (sustitución de `PATH`, enlaces plantados en rutas privilegiadas o `SIGKILL` dirigido al guion durante la vuelta atrás).
+
+## Seguimiento (P2 de código de ronda 3)
+
+- **Condición previa destacada: corregir el tope de caricias confinadas antes de pasar `atasco_confinado` a `actuar`** (A-r3 P2-2, `rust/usable/live.rs:319-325`): una confirmación tardía (>1 s) devuelve `(Retain, 0)` y reinicia el contador de 40 caricias, alargando el tope de 20 min; sólo afecta al modo `actuar`.
+- A-r3 P2-1 / B-r3 P2-1 (`rust/usable/live.rs:82-91, 281-283`, `rust/usable/ladder.rs:253-258`): descartar una muestra de PSI antigua o por cola ocupada no reinicia `high_since`, por lo que una bajada oculta durante un atasco >30 s permite completar los 60 s con la siguiente muestra alta (mismo hueco que Python).
+- A-r3 P2-3 (`rust/usable/confinement.rs:316, 365`): el plazo de confirmación se comprueba antes de escribir el JSONL y no después, de modo que una escritura >1 s puede anotar `"accion":"acaricia"` aunque el latido haya retenido.
+- A-r3 P2-4 (`rust/usable/worker.rs:98-109`, `rust/usable/live.rs:281-283`): un auxiliar colgado durante `init` informa `busy_for() == None` y omite turnos sin anunciarlo en el journal.
+- A-r3 P2-5 (`tests/usable_paridad.rs:2639`): cuatro mutantes sobreviven a la suite (caricia vencida termina el demonio; caricia espera 400 s con cola llena; decisión tardía de confinamiento registra caricia; cola de turnos permitida).
+- B-r3 P2-2 (`rust/usable/main.rs:301`): `eprintln!` puede entrar en pánico (salida 101) si stderr o journal fallan al avisar de cola llena antes de `READY`.
 
 ## Sin comprobar
 
