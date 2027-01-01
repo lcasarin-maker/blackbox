@@ -1,5 +1,7 @@
 # Integración 3: recibo
 
+La actualización de la unidad y su nueva validación figuran al final; esta primera sección conserva los resultados históricos.
+
 Candidato probado: `084c9d7a8d7655d93fa93cd332c42fae358887e9`. Base de comparación: `80c7c3fbfb6b3df92f58632ca36f8541425b138f`. El árbol del candidato estaba limpio al iniciar las pruebas. Resultado: **no cumple el criterio de cero fallos nuevos**. Se conservan los logs completos de la ejecución fuera del repositorio; en este recibo se omiten las rutas personales.
 
 ## Aislamiento y cobertura
@@ -185,3 +187,55 @@ tests/test_ruff_gitleaks_controles_negativos.py::test_ruff_pasa_sobre_codigo_lim
 ## Omisiones y límites
 
 Las pruebas dependientes de servicios y bus, journal, cgroups o sysfs reales, GPU/UVM, herramientas ausentes, corpus o evidencia inaccesible no acreditan esos comportamientos; sus fallos se cuentan como tales en pytest. Las causas de las 20 pruebas omitidas, 3 deseleccionadas y 6 xfailed no están individualizadas aquí. Rust ignoró `real_host_sources_are_readable_through_the_confined_open` e `isolated_worker`; este último se ejercitó como control de paridad. El `COULD_NOT_RUN` del modo `oracle-failure` corresponde al resultado esperado de un control negativo. La base histórica había terminado anticipadamente antes de la guarda de privacidad y se continuó aparte, por lo que la comparación por nombres con sus 35 fallos no demuestra igualdad completa de cobertura. No se activaron servicios ni se usó GPU. La activación y vuelta atrás reales permanecen sin comprobar.
+
+## Actualización: copia adoptada y repetición de Python
+
+La evidencia Rust y paridad corresponde al SHA `084c9d7a8d7655d93fa93cd332c42fae358887e9`. La repetición de las cuatro particiones corresponde al SHA `9c890d7621da02657e9edcbccb1b01599779fd84`, con árbol limpio. Entre ambos se actualizó `adopted/systemd-user/bb-watch-thermal.service` a la copia byte a byte de `systemd/bb-watch-thermal.service`; el coordinador indicó reutilizar Rust y paridad porque no dependen de esa copia. La comparación de archivos con `cmp -s` terminó con `rc=0`.
+
+Se repitieron las cuatro particiones con `heavy_job.py`, `HEAVY_JOB_MAX_LINES=0` y la misma configuración `bwrap --unshare-all` de la sección anterior. Se verificó antes que ambos accesos al bus fallaban y que las listas cubrían cada archivo una sola vez:
+
+```text
+partition sizes: 51 50 50 50
+expected: 201 listed: 201 unique: 201 missing: 0 extra: 0 duplicates: 0
+Failed to connect to bus: No such file or directory
+systemctl --user show rc=1
+System has not been booted with systemd as init system (PID 1). Can't operate.
+Failed to connect to bus: Host is down
+systemctl show rc=1
+```
+
+Cada partición ejecutó `/usr/bin/python3 -m pytest -q -p no:cacheprovider --basetemp /scratch/tmp/pytest` con su lista de archivos. Salidas finales literales:
+
+```text
+p0 rc=1: 8 failed, 1088 passed, 6 skipped in 94.60s (0:01:34)
+p1 rc=1: 3 failed, 1023 passed, 9 skipped, 3 deselected in 25.07s
+p2 rc=1: 14 failed, 1200 passed, 1 skipped, 6 xfailed in 143.41s (0:02:23)
+p3 rc=1: 4 failed, 1157 passed, 4 skipped in 56.21s
+```
+
+La suma es 4468 aprobadas, 29 fallidas, 20 omitidas, 3 deseleccionadas y 6 xfailed. Los 29 nombres fallidos aparecen en la lista histórica de 35 de la base `80c7c3fbfb6b3df92f58632ca36f8541425b138f`: cero nombres nuevos en esta ejecución, con las limitaciones de cobertura de esa lista señaladas antes. El fallo de unidades gemelas y el fallo de aviso no aparecen en esta ejecución de particiones.
+
+La prueba `tests/test_cobertura_efectos_b.py::test_aviso_bucle_notifica_el_cambio_y_congela_en_cada_vuelta_caliente` se repitió individualmente cinco veces por SHA con `heavy_job.py` y el mismo aislamiento. Cada orden usó `/usr/bin/python3 -m pytest -q -p no:cacheprovider --basetemp /scratch/tmp/pytest` seguido del nombre completo anterior. Salidas finales literales:
+
+```text
+candidato 1 rc=0: 1 passed in 0.04s
+candidato 2 rc=0: 1 passed in 0.04s
+candidato 3 rc=1: 1 failed in 0.12s
+candidato 4 rc=0: 1 passed in 0.04s
+candidato 5 rc=0: 1 passed in 0.04s
+base 1 rc=0: 1 passed in 0.05s
+base 2 rc=0: 1 passed in 0.05s
+base 3 rc=0: 1 passed in 0.05s
+base 4 rc=0: 1 passed in 0.05s
+base 5 rc=0: 1 passed in 0.05s
+```
+
+En la tercera repetición del candidato, pytest informó:
+
+```text
+assert pausas == [av.INTERVALO_S] * 2
+E   assert [0.001, 0.002] == [10.0, 10.0]
+E     At index 0 diff: 0.001 != 10.0
+```
+
+El fallo observado es intermitente en estas repeticiones del candidato; las cinco ejecuciones de base pasaron. La muestra no establece la causa ni demuestra que la base no pueda fallar. Los límites de las pruebas omitidas, las dependencias reales y la activación en vivo siguen siendo los indicados arriba.
