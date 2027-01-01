@@ -11,7 +11,7 @@ fn usage() {
     eprintln!(
         "usage:
   bb-watch gpuoom [--mode off|observar|actuar] [--meminfo PATH] [--psi PATH] [--protected PATH] [--switches PATH] [--log PATH] [--critical-pct N] [--daemon] [--json]
-  bb-watch thermal [--telemetry PATH] [--state PATH] [--thermal-root PATH] [--warn-c N] [--crit-c N] [--once] [--daemon] [--recover] [--dry-run] [--json]"
+  bb-watch thermal [--telemetry PATH] [--state PATH] [--thermal-root PATH] [--switches PATH] [--predictive-log PATH] [--warn-c N] [--crit-c N] [--once] [--daemon] [--recover] [--dry-run] [--json]"
     );
 }
 
@@ -76,6 +76,8 @@ fn parse_thermal(mut args: std::vec::IntoIter<String>) -> Result<i32, String> {
         telemetry_path: thermal::default_telemetry_path(),
         state_path: thermal::default_state_path(),
         thermal_root: PathBuf::from(thermal::DEFAULT_THERMAL_ROOT),
+        switches_path: thermal::default_switches_path(),
+        predictive_log_path: thermal::default_predictive_log_path(),
         warn_c: thermal::DEFAULT_WARN_C,
         crit_c: thermal::DEFAULT_CRIT_C,
         once: false,
@@ -91,6 +93,10 @@ fn parse_thermal(mut args: std::vec::IntoIter<String>) -> Result<i32, String> {
             "--state" => cfg.state_path = PathBuf::from(next_arg(&mut args, "--state")?),
             "--thermal-root" => {
                 cfg.thermal_root = PathBuf::from(next_arg(&mut args, "--thermal-root")?)
+            }
+            "--switches" => cfg.switches_path = PathBuf::from(next_arg(&mut args, "--switches")?),
+            "--predictive-log" => {
+                cfg.predictive_log_path = PathBuf::from(next_arg(&mut args, "--predictive-log")?)
             }
             "--warn-c" => {
                 let raw = next_arg(&mut args, "--warn-c")?;
@@ -617,5 +623,136 @@ mod tests {
         assert!(fresh.schema_valid);
         // Stale after 60s.
         assert!(thermal::parse_thermal_state(raw, 1_798_761_700.0).is_none());
+    }
+
+    #[test]
+    fn thermal_predictive_slope_rules_and_switch_modes() {
+        // Fewer than 4 points or constant timestamp returns None.
+        assert_eq!(thermal::pendiente_c_min(&[(0.0, 50.0), (5.0, 51.0), (10.0, 52.0)]), None);
+        assert_eq!(
+            thermal::pendiente_c_min(&[(10.0, 50.0), (10.0, 51.0), (10.0, 52.0), (10.0, 53.0)]),
+            None
+        );
+
+        // +6 C/min slope: 0.1 C/s. Starting at 93.0 -> after 35 s = 96.5? Let's use 92.5 + 0.1 * t.
+        let rising: Vec<(f64, f64)> = (0..8)
+            .map(|i| {
+                let t = 1_000.0 + (i * 5) as f64;
+                (t, 92.5 + (i * 5) as f64 * 0.1)
+            })
+            .collect();
+        let pend = thermal::pendiente_c_min(&rising).expect("valid slope");
+        assert!((pend - 6.0).abs() < 1e-6);
+
+        let d_short = thermal::decide_predictive(&rising, Some(10.0));
+        assert!(d_short.dispara);
+        assert_eq!(d_short.regla, Some("prediccion>=tope"));
+        assert_eq!(d_short.causa_probable, Some("cpu_o_soc (GPU casi ociosa)"));
+
+        // High and rising without crossing 96 C in 30 s: 94.0 + 3.0 C/min -> 95.5 C.
+        let high_rising: Vec<(f64, f64)> = (0..8)
+            .map(|i| {
+                let t = 1_000.0 + (i * 5) as f64;
+                (t, 93.75 + (i * 5) as f64 * 0.05)
+            })
+            .collect();
+        // last is 93.75 + 1.75 = 95.5, pred = 97.0 (hits tope). Shift start down:
+        let _ = high_rising;
+        let alta: Vec<(f64, f64)> = (0..8)
+            .map(|i| {
+                let t = 1_000.0 + (i * 5) as f64;
+                (t, 92.25 + (i * 5) as f64 * 0.05)
+            })
+            .collect();
+        let d_alta = thermal::decide_predictive(&alta, Some(40.0));
+        assert!(d_alta.dispara);
+        assert_eq!(d_alta.regla, Some("alta_y_subiendo"));
+        assert_eq!(d_alta.causa_probable, Some("gpu"));
+
+        // Slow 10-min heat accumulation (120 samples, +1.0 C/min ending at 86.0 C).
+        let accum: Vec<(f64, f64)> = (0..thermal::PREDICTIVE_ACUM_VENTANA)
+            .map(|i| {
+                let t = 1_000.0 + (i * 5) as f64;
+                let end = (thermal::PREDICTIVE_ACUM_VENTANA - 1) as f64;
+                (t, 86.0 - (end - i as f64) * (5.0 / 60.0))
+            })
+            .collect();
+        let d_accum = thermal::decide_accumulation(&accum);
+        assert!(d_accum.dispara);
+        assert_eq!(d_accum.regla, Some("acumulacion_de_calor"));
+        assert!((d_accum.pendiente10_c_min.unwrap() - 1.0).abs() < 0.02);
+
+        // Mode gating: off writes nothing, stale writes nothing, observar writes habria_actuado, actuar fails closed.
+        let dir = temp_dir("predictive");
+        let log_path = dir.join("interruptores/termico_predictivo.jsonl");
+        let fresh_now = rising.last().unwrap().0 + 5.0;
+
+        assert!(
+            thermal::predictive_step(Mode::Off, &rising, Some(10.0), Some(2.5), fresh_now, &log_path)
+                .is_none()
+        );
+        assert!(!log_path.exists());
+
+        assert!(
+            thermal::predictive_step(
+                Mode::Observar,
+                &rising,
+                Some(10.0),
+                Some(2.5),
+                fresh_now + thermal::PREDICTIVE_FRESCURA_S + 10.0,
+                &log_path
+            )
+            .is_none()
+        );
+        assert!(!log_path.exists());
+
+        let obs = thermal::predictive_step(
+            Mode::Observar,
+            &rising,
+            Some(10.0),
+            Some(2.5),
+            fresh_now,
+            &log_path,
+        )
+        .expect("observar emits event");
+        assert_eq!(obs["modo"], "observar");
+        assert_eq!(obs["habria_actuado"], true);
+        assert!(obs.get("accion").is_none());
+
+        let act = thermal::predictive_step(
+            Mode::Actuar,
+            &rising,
+            Some(10.0),
+            Some(2.5),
+            fresh_now,
+            &log_path,
+        )
+        .expect("actuar emits fail-closed event");
+        assert_eq!(act["modo"], "actuar");
+        assert_eq!(act["habria_actuado"], true);
+        assert!(
+            act["accion"]
+                .as_str()
+                .unwrap_or("")
+                .starts_with("UNSUPPORTED:")
+        );
+
+        let lines: Vec<String> = fs::read_to_string(&log_path)
+            .unwrap()
+            .lines()
+            .map(str::to_string)
+            .collect();
+        assert_eq!(lines.len(), 2);
+
+        // Dict form of `zonas` is also parsed cleanly.
+        let (parsed, gpu_w) = thermal::parse_telemetry_series(
+            r#"{"ts":"2027-01-01T00:00:00Z","gpu_power_w":12.5,"zonas":{"z0":{"temp_c":50.0},"z1":{"temp_c":88.2}}}"#,
+            10,
+        );
+        assert_eq!(parsed.len(), 1);
+        assert!((parsed[0].1 - 88.2).abs() < 1e-6);
+        assert_eq!(gpu_w, Some(12.5));
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

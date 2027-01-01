@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Opt-in wrapper for libbb_nvml_shim.so. Never modifies /etc/ld.so.preload or global LD_PRELOAD.
+set -euo pipefail
+
+SHIM="${BB_NVML_SHIM_PATH:-$HOME/.local/lib/blackbox/libbb_nvml_shim.so}"
+
+if [ "${1:-}" = "--" ]; then
+  shift
+fi
+
+if [ "$#" -eq 0 ]; then
+  echo "usage: bb shim-nvml [--] <command...>" >&2
+  exit 2
+fi
+
+if [ ! -r "$SHIM" ]; then
+  echo "bb-shim-nvml: shim not found at $SHIM" >&2
+  exit 1
+fi
+
+if [ -n "${BB_NVML_SHIM_LIMIT_MIB+x}" ]; then
+  if ! [[ "$BB_NVML_SHIM_LIMIT_MIB" =~ ^[1-9][0-9]*$ ]]; then
+    echo "bb-shim-nvml: invalid BB_NVML_SHIM_LIMIT_MIB='$BB_NVML_SHIM_LIMIT_MIB'" >&2
+    exit 2
+  fi
+  # Max MiB fitting in unsigned 64-bit bytes: (2^64 - 1) / (1024 * 1024).
+  if [ "${#BB_NVML_SHIM_LIMIT_MIB}" -gt 14 ] || \
+     { [ "${#BB_NVML_SHIM_LIMIT_MIB}" -eq 14 ] && [[ "$BB_NVML_SHIM_LIMIT_MIB" > "17592186044415" ]]; }; then
+    echo "bb-shim-nvml: BB_NVML_SHIM_LIMIT_MIB overflow '$BB_NVML_SHIM_LIMIT_MIB'" >&2
+    exit 2
+  fi
+fi
+
+if [ -n "${LD_PRELOAD:-}" ]; then
+  export LD_PRELOAD="$SHIM:$LD_PRELOAD"
+else
+  export LD_PRELOAD="$SHIM"
+fi
+
+exec "$@"

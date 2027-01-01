@@ -4,7 +4,7 @@ Description=bb medidor de energia externo: una lectura del enchufe con medidor (
 [Service]
 Type=oneshot
 WorkingDirectory=%h/projects/blackbox
-ExecStart=/usr/bin/python3 -m tools.medidor_energia --paso
+ExecStart=%h/.local/bin/bb-ops medidor-energia --paso
 TimeoutStartSec=5
 MemoryMax=64M
 Nice=10

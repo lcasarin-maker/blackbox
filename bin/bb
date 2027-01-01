@@ -2837,7 +2837,7 @@ EOF
   _modo_inter() { python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("modos",{}).get(sys.argv[2],"off"))' "$_inter" "$1" 2>/dev/null || echo off; }
   _fresco() { [ -n "$(find "$1" -mmin "-$2" 2>/dev/null)" ]; }
   # Los cuatro sin latido: se mira la unit (limite declarado arriba).
-  for _par in memavail:bb-vigilante-memavail.service gpuoom:bb-vigilante-gpuoom.service termico_predictivo:bb-vigilante-termico.service reloj_arranque:bb-arranque.timer; do
+  for _par in memavail:bb-vigilante-memavail.service gpuoom:bb-vigilante-gpuoom.service termico_predictivo:bb-watch-thermal.service reloj_arranque:bb-arranque.timer; do
     _m=$(_modo_inter "${_par%%:*}")
     if [ "$_m" != off ]; then
       systemctl --user is-active "${_par#*:}" >/dev/null 2>&1; ok=$?
@@ -2869,7 +2869,12 @@ EOF
     _fresco "$DATA/interruptores/dmem_tope.jsonl" 2880; ok=$?
     chk "tope de memoria de GPU por cgroup ($_m; ciclo diario)" "$ok" "sin pasada en 2 dias: systemctl --user status bb-diario.timer"
   elif [ "$_m" = actuar ]; then
-    _t=$(cd "$(dirname "$(readlink -f "$0")")/.." && python3 -m tools.dmem_tope --estado 2>&1); ok=$?
+    _bb_ops=$(command -v bb-ops 2>/dev/null || printf '%s' "$HOME/.local/bin/bb-ops")
+    if [ -x "$_bb_ops" ]; then
+      _t=$("$_bb_ops" dmem-tope --estado 2>&1); ok=$?
+    else
+      _t=$(cd "$(dirname "$(readlink -f "$0")")/.." && python3 -m tools.dmem_tope --estado 2>&1); ok=$?
+    fi
     chk "tope de memoria de GPU por cgroup ($_m; $_t)" "$ok" "sin tope puesto: bb dmem-tope y sudo bb-root-run dmem-tope-aplicar"
   fi
   _m=$(_modo_inter medidor_energia)
@@ -3700,6 +3705,7 @@ bb -- caja negra de la maquina
   bb origen [--desde T] [--hasta T]  registros de origen guardados, agrupados por lanzador
   bb sigterm ["hace X"]  QUIEN mando SIGTERM/SIGKILL a quien (DEBT-SIGTERM-SIN-CAUSA-RAIZ)
   bb cap <GB> <cmd...>   lanza algo con techo de memoria propio (el kernel lo aplica)
+  bb shim-nvml -- <cmd...>  lanza un comando con libbb_nvml_shim.so (opt-in via LD_PRELOAD, nunca global)
   bb techo --pid N [--max-gib G] [--sin-swap]  techo de memoria del cgroup de un proceso (JSON; rc 0 acotado, 1 no, 2 no se pudo leer)
   bb marca-diagnostico activar SEGUNDOS | desactivar  controla la marca temporal
   bb portero estado      que arboles pesados ve el portero y que decidiria (solo lectura)
@@ -3734,12 +3740,13 @@ case "${1:-}" in
   marca-diagnostico) shift; [[ "$DATA" = /* ]] || DATA="$PWD/$DATA"; (export BLACKBOX_DATA="$DATA"; cd "$(dirname "$(readlink -f "$0")")/.." && exec python3 -m tools.marca_diagnostico "$@") ;;
   portero)  shift; python3 "$(dirname "$(readlink -f "$0")")/../tools/portero.py" "$@" ;;
   limita)   shift; (cd "$(dirname "$(readlink -f "$0")")/.." && exec python3 -m tools.limita_cuda "$@") ;;
-  dmem-tope) shift; (cd "$(dirname "$(readlink -f "$0")")/.." && exec python3 -m tools.dmem_tope "$@") ;;
+  dmem-tope) shift; exec "$HOME/.local/bin/bb-ops" dmem-tope "$@" ;;
   gpumem)   shift; (cd "$(dirname "$(readlink -f "$0")")/.." && exec python3 -m tools.gpumem "$@") ;;
   reloj)    shift; (cd "$(dirname "$(readlink -f "$0")")/.." && exec python3 -m tools.reloj_atascado "$@") ;;
   huella)   shift; (cd "$(dirname "$(readlink -f "$0")")/.." && exec python3 -m tools.huella_host "$@") ;;
   canario)  shift; (cd "$(dirname "$(readlink -f "$0")")/.." && exec python3 -m tools.canario_motor "$@") ;;
-  gpumem-historial) shift; (cd "$(dirname "$(readlink -f "$0")")/.." && exec python3 -m tools.gpumem_historial "$@") ;;
+  gpumem-historial) shift; exec "$HOME/.local/bin/bb-ops" gpumem-historial "$@" ;;
+  shim-nvml) shift; exec "$(dirname "$(readlink -f "$0")")/bb-shim-nvml" "$@" ;;
   distros)  shift; (cd "$(dirname "$(readlink -f "$0")")/.." && exec python3 -m tools.monitor_distros "$@") ;;
   hid)      shift; (cd "$(dirname "$(readlink -f "$0")")/.." && exec python3 -m tools.hid_inventario "$@") ;;
   proveedor-gpu) shift; (cd "$(dirname "$(readlink -f "$0")")/.." && exec python3 -m tools.verifica_proveedor_gpu "$@") ;;

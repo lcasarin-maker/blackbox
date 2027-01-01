@@ -10,3 +10,6 @@ config/*.env
 
 # Salida regenerable de Cargo.
 /target/
+
+# Biblioteca compilada localmente del shim opt-in NVML.
+tools/nvml_shim/libbb_nvml_shim.so

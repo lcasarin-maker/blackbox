@@ -8,7 +8,7 @@ WorkingDirectory=%h/projects/blackbox
 # notify-send habla por D-Bus con el escritorio; un servicio de usuario no siempre hereda este bus.
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 # Solo lee el journal de kernel del arranque actual. rc 1 = no pudo avisar (sin sesion): la siguiente corrida reintenta.
-ExecStart=/usr/bin/python3 -m tools.aviso_gpu_reset
+ExecStart=%h/.local/bin/bb-ops aviso-gpu-reset
 Nice=19
 IOSchedulingClass=idle
 TimeoutStartSec=120

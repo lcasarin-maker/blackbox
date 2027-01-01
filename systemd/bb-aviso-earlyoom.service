@@ -4,7 +4,7 @@ Description=bb aviso de intervencion de earlyoom al telefono (interruptor aviso_
 [Service]
 Type=simple
 WorkingDirectory=%h/projects/blackbox
-ExecStart=/usr/bin/python3 -m tools.aviso_earlyoom
+ExecStart=%h/.local/bin/bb-ops aviso-earlyoom
 ExecStopPost=-%h/projects/blackbox/bin/bb-parada-diagnostico %n $EXIT_STATUS $SERVICE_RESULT
 Restart=on-failure
 RestartSec=5

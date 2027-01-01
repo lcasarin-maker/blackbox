@@ -795,6 +795,9 @@ fn indice_scan_skips_symlinks_and_caches_and_supports_query_stats() {
         root.join("node_modules/pkg"),
         root.join("__pycache__"),
         root.join(".venv/lib"),
+        root.join("respaldos/rustic-atom/data/aa"),
+        root.join("respaldos/staging-pre-reset/old"),
+        root.join(".cache/pip"),
         outside.clone(),
     ] {
         fs::create_dir_all(d).unwrap();
@@ -807,6 +810,9 @@ fn indice_scan_skips_symlinks_and_caches_and_supports_query_stats() {
     fs::write(root.join("node_modules/pkg/index.js"), b"js").unwrap();
     fs::write(root.join("__pycache__/mod.pyc"), b"pyc").unwrap();
     fs::write(root.join(".venv/lib/site.py"), b"py").unwrap();
+    fs::write(root.join("respaldos/rustic-atom/data/aa/pack"), b"packblob").unwrap();
+    fs::write(root.join("respaldos/staging-pre-reset/old/dump"), b"dump").unwrap();
+    fs::write(root.join(".cache/pip/wheel"), b"wheel").unwrap();
     fs::write(outside.join("secret_outside.txt"), b"nope").unwrap();
     symlink(outside.join("secret_outside.txt"), root.join("link_file")).unwrap();
     symlink(&outside, root.join("link_dir")).unwrap();
@@ -849,8 +855,20 @@ fn indice_scan_skips_symlinks_and_caches_and_supports_query_stats() {
     let qmv: serde_json::Value = serde_json::from_slice(&q_miss.stdout).unwrap();
     assert_eq!(qmv["count"], 0);
 
-    // Symlinks and cache dirs must not appear.
-    for forbidden in ["secret_outside", "link_file", "link_dir", "objects/aa", "target/debug", "node_modules", "__pycache__", ".venv"] {
+    // Symlinks and cache/backup blob dirs must not appear.
+    for forbidden in [
+        "secret_outside",
+        "link_file",
+        "link_dir",
+        "objects/aa",
+        "target/debug",
+        "node_modules",
+        "__pycache__",
+        ".venv",
+        "rustic-atom",
+        "staging-pre-reset",
+        ".cache",
+    ] {
         let qf = Command::new(env!("CARGO_BIN_EXE_bb-disco"))
             .args(["indice", "query", forbidden, "--db"])
             .arg(&db)

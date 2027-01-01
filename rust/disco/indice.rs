@@ -15,7 +15,21 @@ const DEFAULT_SQLITE3: &str = "/usr/bin/sqlite3";
 const DEFAULT_DB_REL: &str = "data/blackbox/indices/multi_device.db";
 const DEFAULT_WD_MOUNT: &str = "/mnt/elements";
 const DEFAULT_QUERY_LIMIT: usize = 200;
-const SKIP_DIRS: [&str; 4] = ["target", "node_modules", "__pycache__", ".venv"];
+const SKIP_DIRS: [&str; 12] = [
+    "target",
+    "node_modules",
+    "__pycache__",
+    ".venv",
+    "rustic-atom",
+    "staging-pre-reset",
+    "lost+found",
+    ".cache",
+    ".cargo",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
+];
+const INSERT_BATCH_ROWS: usize = 500;
 
 /// An entry loaded from an external JSONL manifest.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -117,8 +131,18 @@ fn parse_label_path(raw: &OsString, flag: &str) -> Result<(String, PathBuf), Str
     Ok((label.to_string(), PathBuf::from(path)))
 }
 
+const SKIP_BACKUP_SUBDIRS: [&str; 5] = [
+    "agent-histories",
+    "home-config",
+    "home-extras",
+    "home-local-share",
+    "scratch-durable",
+];
+
 fn should_skip_dir(parent_name: Option<&str>, name: &str) -> bool {
-    SKIP_DIRS.contains(&name) || (name == "objects" && parent_name == Some(".git"))
+    SKIP_DIRS.contains(&name)
+        || (name == "objects" && parent_name == Some(".git"))
+        || (parent_name == Some("atom") && SKIP_BACKUP_SUBDIRS.contains(&name))
 }
 
 fn walk_dir_stream(
@@ -260,7 +284,9 @@ fn sql_like_substring(pattern: &str) -> String {
 
 const SCHEMA_SQL: &str = "\
 PRAGMA journal_mode=WAL;
-PRAGMA synchronous=FULL;
+PRAGMA synchronous=NORMAL;
+PRAGMA temp_store=MEMORY;
+PRAGMA cache_size=-65536;
 BEGIN IMMEDIATE;
 CREATE TABLE IF NOT EXISTS entries (
     device TEXT NOT NULL,
@@ -283,6 +309,32 @@ CREATE TABLE IF NOT EXISTS scans (
 CREATE INDEX IF NOT EXISTS idx_entries_rel_path ON entries(rel_path);
 CREATE INDEX IF NOT EXISTS idx_entries_device ON entries(device);
 ";
+
+fn flush_entry_batch(writer: &mut impl Write, batch: &mut Vec<String>) -> Result<(), String> {
+    if batch.is_empty() {
+        return Ok(());
+    }
+    writer
+        .write_all(
+            b"INSERT OR REPLACE INTO entries (device, root_label, rel_path, size_bytes, mtime_epoch, kind, owner_guess) VALUES ",
+        )
+        .map_err(|e| format!("sqlite3 stdin write failed: {e}"))?;
+    for (idx, row) in batch.iter().enumerate() {
+        if idx > 0 {
+            writer
+                .write_all(b",")
+                .map_err(|e| format!("sqlite3 stdin write failed: {e}"))?;
+        }
+        writer
+            .write_all(row.as_bytes())
+            .map_err(|e| format!("sqlite3 stdin write failed: {e}"))?;
+    }
+    writer
+        .write_all(b";\n")
+        .map_err(|e| format!("sqlite3 stdin write failed: {e}"))?;
+    batch.clear();
+    Ok(())
+}
 
 fn write_stream_sqlite(
     sqlite_bin: &Path,
@@ -328,18 +380,22 @@ fn write_stream_sqlite(
 
             let mut count: usize = 0;
             let mut total_bytes: u64 = 0;
+            let mut batch: Vec<String> = Vec::with_capacity(INSERT_BATCH_ROWS);
             walk_dir_stream(path, "", None, &mut |rel_path, kind, size_bytes, mtime_epoch, owner| {
                 count = count.saturating_add(1);
                 total_bytes = total_bytes.saturating_add(size_bytes);
-                writeln!(
-                    writer,
-                    "INSERT OR REPLACE INTO entries (device, root_label, rel_path, size_bytes, mtime_epoch, kind, owner_guess) VALUES ({dev_sql}, {root_sql}, {}, {size_bytes}, {mtime_epoch}, {}, {});",
+                batch.push(format!(
+                    "({dev_sql},{root_sql},{},{size_bytes},{mtime_epoch},{},{})",
                     sql_literal(rel_path),
                     sql_literal(kind),
                     sql_literal(owner),
-                )
-                .map_err(|e| format!("sqlite3 stdin write failed: {e}"))
+                ));
+                if batch.len() >= INSERT_BATCH_ROWS {
+                    flush_entry_batch(&mut writer, &mut batch)?;
+                }
+                Ok(())
             })?;
+            flush_entry_batch(&mut writer, &mut batch)?;
 
             writeln!(
                 writer,
@@ -364,19 +420,22 @@ fn write_stream_sqlite(
             )
             .map_err(|e| format!("sqlite3 stdin write failed: {e}"))?;
             let mut total_bytes: u64 = 0;
+            let mut batch: Vec<String> = Vec::with_capacity(INSERT_BATCH_ROWS);
             for entry in entries {
                 total_bytes = total_bytes.saturating_add(entry.size_bytes);
-                writeln!(
-                    writer,
-                    "INSERT OR REPLACE INTO entries (device, root_label, rel_path, size_bytes, mtime_epoch, kind, owner_guess) VALUES ({dev_sql}, {root_sql}, {}, {}, {}, {}, {});",
+                batch.push(format!(
+                    "({dev_sql},{root_sql},{},{},{},{},{})",
                     sql_literal(&entry.rel_path),
                     entry.size_bytes,
                     entry.mtime_epoch,
                     sql_literal(&entry.kind),
                     sql_literal(&entry.owner_guess),
-                )
-                .map_err(|e| format!("sqlite3 stdin write failed: {e}"))?;
+                ));
+                if batch.len() >= INSERT_BATCH_ROWS {
+                    flush_entry_batch(&mut writer, &mut batch)?;
+                }
             }
+            flush_entry_batch(&mut writer, &mut batch)?;
             writeln!(
                 writer,
                 "INSERT OR REPLACE INTO scans (device, root_label, last_scan_epoch, entry_count, total_bytes) VALUES ({dev_sql}, {root_sql}, {scan_epoch}, {}, {total_bytes});",

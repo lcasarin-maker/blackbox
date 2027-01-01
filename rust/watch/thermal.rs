@@ -1,5 +1,6 @@
 //! Consolidated thermal monitor: telemetry/sysfs reader, desktop alerts, and CPU slice quota governor.
 
+use crate::gpuoom::{Mode, append_jsonl_row, read_switch_mode};
 use serde_json::{Value, json};
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -22,7 +23,21 @@ pub const CPU_SLICE: &str = "app-bb-trabajo.slice";
 pub const CPU_QUOTA_STEPS: &[u32] = &[400, 200, 100];
 pub const FULL_CPU_QUOTA: u32 = CPU_QUOTA_STEPS[0];
 
+// Predictive thermal guard constants (absorbed from tools/guardia_termico_predictivo.py).
+pub const PREDICTIVE_SWITCH_NAME: &str = "termico_predictivo";
+pub const PREDICTIVE_TOPE_C: f64 = 96.0;
+pub const PREDICTIVE_HORIZONTE_S: f64 = 30.0;
+pub const PREDICTIVE_VENTANA: usize = 8;
+pub const PREDICTIVE_ZONA_ALTA_C: f64 = 94.0;
+pub const PREDICTIVE_SUBIDA_C_MIN: f64 = 3.0;
+pub const PREDICTIVE_FRESCURA_S: f64 = 30.0;
+pub const PREDICTIVE_ACUM_VENTANA: usize = 120;
+pub const PREDICTIVE_ACUM_ZONA_C: f64 = 85.0;
+pub const PREDICTIVE_ACUM_SUBIDA_C_MIN: f64 = 0.8;
+pub const PREDICTIVE_GPU_OCIOSA_W: f64 = 25.0;
+
 const TAIL_BYTES: u64 = 256 * 1024;
+const PREDICTIVE_TAIL_BYTES: u64 = 512 * 1024;
 const POLL_INTERVAL_SECS: u64 = 5;
 const HEARTBEAT_TICKS: u64 = 60;
 
@@ -53,6 +68,313 @@ pub fn default_state_path() -> PathBuf {
 pub fn default_governor_log_path() -> PathBuf {
     let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
     PathBuf::from(home).join(".local/state/blackbox/thermal-governor.jsonl")
+}
+
+pub fn default_switches_path() -> PathBuf {
+    crate::gpuoom::default_switches_path()
+}
+
+pub fn default_predictive_log_path() -> PathBuf {
+    blackbox_data_dir()
+        .join("interruptores")
+        .join(format!("{PREDICTIVE_SWITCH_NAME}.jsonl"))
+}
+
+fn round1(v: f64) -> f64 {
+    (v * 10.0).round() / 10.0
+}
+
+fn round2(v: f64) -> f64 {
+    (v * 100.0).round() / 100.0
+}
+
+/// Maximum zone temperature from a telemetry JSON row (`zonas` as array or object of `{temp_c}`).
+pub fn zona_max_from_value(row: &Value) -> Option<f64> {
+    let zones = row.get("zonas")?;
+    let mut best: Option<f64> = None;
+    let mut consider = |v: &Value| {
+        if let Some(t) = v.get("temp_c").and_then(Value::as_f64).filter(|x| x.is_finite()) {
+            best = Some(match best {
+                None => t,
+                Some(cur) => cur.max(t),
+            });
+        }
+    };
+    match zones {
+        Value::Array(arr) => {
+            for item in arr {
+                consider(item);
+            }
+        }
+        Value::Object(map) => {
+            for item in map.values() {
+                consider(item);
+            }
+        }
+        _ => return None,
+    }
+    best
+}
+
+/// Ordinary least-squares slope of `(timestamp_s, temp_c)` in degrees C per minute.
+/// Returns `None` with fewer than 4 points or zero time variance.
+pub fn pendiente_c_min(series: &[(f64, f64)]) -> Option<f64> {
+    if series.len() < 4 {
+        return None;
+    }
+    let n = series.len() as f64;
+    let mt = series.iter().map(|(t, _)| *t).sum::<f64>() / n;
+    let mv = series.iter().map(|(_, v)| *v).sum::<f64>() / n;
+    let den = series.iter().map(|(t, _)| (t - mt) * (t - mt)).sum::<f64>();
+    if den == 0.0 || !den.is_finite() {
+        return None;
+    }
+    let num = series.iter().map(|(t, v)| (t - mt) * (v - mv)).sum::<f64>();
+    Some(60.0 * num / den)
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShortDecision {
+    pub dispara: bool,
+    pub regla: Option<&'static str>,
+    pub motivo: Option<String>,
+    pub zona_c: Option<f64>,
+    pub pendiente_c_min: Option<f64>,
+    pub prediccion_c: Option<f64>,
+    pub causa_probable: Option<&'static str>,
+}
+
+/// Short-window predictive rule (~40 s trend projected 30 s ahead).
+pub fn decide_predictive(series: &[(f64, f64)], gpu_w: Option<f64>) -> ShortDecision {
+    if series.len() < 4 {
+        return ShortDecision {
+            dispara: false,
+            regla: None,
+            motivo: Some("NOT_COLLECTED: menos de 4 muestras de zona".to_string()),
+            zona_c: None,
+            pendiente_c_min: None,
+            prediccion_c: None,
+            causa_probable: None,
+        };
+    }
+    let zona = series[series.len() - 1].1;
+    let Some(pend) = pendiente_c_min(series) else {
+        return ShortDecision {
+            dispara: false,
+            regla: None,
+            motivo: Some("NOT_COLLECTED: pendiente sin tiempo".to_string()),
+            zona_c: None,
+            pendiente_c_min: None,
+            prediccion_c: None,
+            causa_probable: None,
+        };
+    };
+    let pred = zona + pend * PREDICTIVE_HORIZONTE_S / 60.0;
+    let regla = if pred >= PREDICTIVE_TOPE_C {
+        Some("prediccion>=tope")
+    } else if zona >= PREDICTIVE_ZONA_ALTA_C && pend >= PREDICTIVE_SUBIDA_C_MIN {
+        Some("alta_y_subiendo")
+    } else {
+        None
+    };
+    let causa_probable = gpu_w.map(|w| {
+        if w >= PREDICTIVE_GPU_OCIOSA_W {
+            "gpu"
+        } else {
+            "cpu_o_soc (GPU casi ociosa)"
+        }
+    });
+    ShortDecision {
+        dispara: regla.is_some(),
+        regla,
+        motivo: None,
+        zona_c: Some(round1(zona)),
+        pendiente_c_min: Some(round2(pend)),
+        prediccion_c: Some(round1(pred)),
+        causa_probable,
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AccumDecision {
+    pub dispara: bool,
+    pub regla: Option<&'static str>,
+    pub motivo: Option<String>,
+    pub zona_c: Option<f64>,
+    pub pendiente10_c_min: Option<f64>,
+}
+
+/// Slow heat-accumulation rule (~10 min window).
+pub fn decide_accumulation(series: &[(f64, f64)]) -> AccumDecision {
+    if series.len() < PREDICTIVE_ACUM_VENTANA {
+        return AccumDecision {
+            dispara: false,
+            regla: None,
+            motivo: Some(format!(
+                "NOT_COLLECTED: menos de {PREDICTIVE_ACUM_VENTANA} muestras"
+            )),
+            zona_c: None,
+            pendiente10_c_min: None,
+        };
+    }
+    let window = &series[series.len() - PREDICTIVE_ACUM_VENTANA..];
+    let Some(pend) = pendiente_c_min(window) else {
+        return AccumDecision {
+            dispara: false,
+            regla: None,
+            motivo: Some("NOT_COLLECTED: pendiente sin tiempo".to_string()),
+            zona_c: None,
+            pendiente10_c_min: None,
+        };
+    };
+    let last_temp = window[window.len() - 1].1;
+    let dispara = last_temp >= PREDICTIVE_ACUM_ZONA_C && pend >= PREDICTIVE_ACUM_SUBIDA_C_MIN;
+    AccumDecision {
+        dispara,
+        regla: if dispara {
+            Some("acumulacion_de_calor")
+        } else {
+            None
+        },
+        motivo: None,
+        zona_c: Some(round1(last_temp)),
+        pendiente10_c_min: Some(round2(pend)),
+    }
+}
+
+/// Extracts `(timestamp_epoch, max_zone_temp_c)` samples and the last row's `gpu_power_w`.
+pub fn parse_telemetry_series(text: &str, max_rows: usize) -> (Vec<(f64, f64)>, Option<f64>) {
+    let mut series: Vec<(f64, f64)> = Vec::new();
+    let mut last_gpu_w: Option<f64> = None;
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let Ok(val) = serde_json::from_str::<Value>(trimmed) else {
+            continue;
+        };
+        let Some(z) = zona_max_from_value(&val) else {
+            continue;
+        };
+        let Some(ts_str) = val.get("ts").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(t) = parse_rfc3339_epoch(ts_str) else {
+            continue;
+        };
+        series.push((t, z));
+        last_gpu_w = val
+            .get("gpu_power_w")
+            .and_then(Value::as_f64)
+            .filter(|w| w.is_finite());
+    }
+    if series.len() > max_rows {
+        let start = series.len() - max_rows;
+        series.drain(0..start);
+    }
+    (series, last_gpu_w)
+}
+
+pub fn read_telemetry_series(path: &Path, max_rows: usize) -> (Vec<(f64, f64)>, Option<f64>) {
+    let Ok(mut file) = File::open(path) else {
+        return (Vec::new(), None);
+    };
+    let Ok(meta) = file.metadata() else {
+        return (Vec::new(), None);
+    };
+    let start = meta.len().saturating_sub(PREDICTIVE_TAIL_BYTES);
+    if file.seek(SeekFrom::Start(start)).is_err() {
+        return (Vec::new(), None);
+    }
+    let mut buf = Vec::new();
+    if file.read_to_end(&mut buf).is_err() {
+        return (Vec::new(), None);
+    }
+    let text = String::from_utf8_lossy(&buf);
+    parse_telemetry_series(&text, max_rows)
+}
+
+pub fn read_load1(path: &Path) -> Option<f64> {
+    let text = fs::read_to_string(path).ok()?;
+    text.split_whitespace()
+        .next()?
+        .parse::<f64>()
+        .ok()
+        .filter(|v| v.is_finite())
+}
+
+/// Evaluates the predictive thermal guard for one tick.
+/// - `Mode::Off`: returns `None` and writes nothing.
+/// - `Mode::Observar`: logs `"habria_actuado": true` without taking action.
+/// - `Mode::Actuar`: fails closed (`"accion": "UNSUPPORTED: ..."`) and takes no action.
+pub fn predictive_step(
+    mode: Mode,
+    series: &[(f64, f64)],
+    gpu_w: Option<f64>,
+    load1: Option<f64>,
+    now_epoch: f64,
+    log_path: &Path,
+) -> Option<Value> {
+    if mode == Mode::Off {
+        return None;
+    }
+    let last_t = series.last()?.0;
+    if now_epoch - last_t > PREDICTIVE_FRESCURA_S {
+        return None;
+    }
+    let short_slice = if series.len() > PREDICTIVE_VENTANA {
+        &series[series.len() - PREDICTIVE_VENTANA..]
+    } else {
+        series
+    };
+    let short = decide_predictive(short_slice, gpu_w);
+    let long = decide_accumulation(series);
+    if !short.dispara && !long.dispara {
+        return None;
+    }
+    let mut reglas: Vec<&'static str> = Vec::new();
+    if let Some(r) = short.regla
+        && short.dispara
+    {
+        reglas.push(r);
+    }
+    if let Some(r) = long.regla
+        && long.dispara
+    {
+        reglas.push(r);
+    }
+    let mode_str = match mode {
+        Mode::Off => "off",
+        Mode::Observar => "observar",
+        Mode::Actuar => "actuar",
+    };
+    let mut ev = json!({
+        "ts": format_utc_rfc3339(now_epoch.max(0.0) as u64),
+        "modo": mode_str,
+        "habria_actuado": true,
+        "load1": load1,
+        "reglas": reglas,
+        "dispara": short.dispara,
+        "regla": short.regla,
+        "zona_c": short.zona_c,
+        "pendiente_c_min": short.pendiente_c_min,
+        "prediccion_c": short.prediccion_c,
+        "causa_probable": short.causa_probable,
+        "pendiente10_c_min": long.pendiente10_c_min,
+    });
+    if let Some(m) = short.motivo {
+        ev["motivo"] = json!(m);
+    }
+    if mode == Mode::Actuar {
+        ev["accion"] = json!(
+            "UNSUPPORTED: no action wired (fail closed); see FEATURE-COSECHA-FORO-ENERGIA-Y-DGXTOP-01"
+        );
+    }
+    if let Err(err) = append_jsonl_row(log_path, &ev) {
+        eprintln!("thermal_predictive: failed to write {}: {err}", log_path.display());
+    }
+    Some(ev)
 }
 
 pub fn now_epoch_secs() -> f64 {
@@ -795,6 +1117,8 @@ pub struct ThermalRunConfig {
     pub telemetry_path: PathBuf,
     pub state_path: PathBuf,
     pub thermal_root: PathBuf,
+    pub switches_path: PathBuf,
+    pub predictive_log_path: PathBuf,
     pub warn_c: f64,
     pub crit_c: f64,
     pub once: bool,
@@ -890,6 +1214,23 @@ pub fn run(cfg: &ThermalRunConfig) -> i32 {
             CLEAR_HYSTERESIS_C,
         );
         level = next_level;
+
+        if !cfg.dry_run {
+            let pred_mode = read_switch_mode(&cfg.switches_path, PREDICTIVE_SWITCH_NAME);
+            if pred_mode != Mode::Off {
+                let (series, gpu_w) =
+                    read_telemetry_series(&cfg.telemetry_path, PREDICTIVE_ACUM_VENTANA);
+                let load1 = read_load1(Path::new("/proc/loadavg"));
+                let _ = predictive_step(
+                    pred_mode,
+                    &series,
+                    gpu_w,
+                    load1,
+                    now_epoch,
+                    &cfg.predictive_log_path,
+                );
+            }
+        }
 
         if tick == 0 || alert_changed || next_level != prev_level || tick % HEARTBEAT_TICKS == 0 {
             if cfg.json_out {

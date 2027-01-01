@@ -27,6 +27,10 @@ path = "rust/gateway/main.rs"
 name = "bb-watch"
 path = "rust/watch/main.rs"
 
+[[bin]]
+name = "bb-ops"
+path = "rust/ops/main.rs"
+
 [dependencies]
 libc = "=0.2.191"
 serde_json = "=1.0.149"

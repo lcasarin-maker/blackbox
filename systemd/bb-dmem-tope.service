@@ -4,7 +4,7 @@ Description=bb tope de memoria de GPU por cgroup, una pasada (interruptor dmem_t
 [Service]
 Type=oneshot
 WorkingDirectory=%h/projects/blackbox
-ExecStart=/usr/bin/python3 -m tools.dmem_tope
+ExecStart=%h/.local/bin/bb-ops dmem-tope
 SuccessExitStatus=3
 TimeoutStartSec=120
 MemoryMax=128M
