@@ -1,0 +1,58 @@
+"""Run the rehearsal against copies of activate.sh, each with one guard removed. Every mutant must fail it."""
+import pathlib, shutil, subprocess, sys
+
+repo = pathlib.Path(sys.argv[1])
+card = "tasks/evidence/FEATURE-ULTIMO-ALIENTO-RUST-ACTIVACION-01"
+source = (repo / card / "activate.sh").read_text()
+base = repo / "target/aliento-mutants"
+mutants = {
+    "lock-not-taken": ('  flock -n 9 || die', '  true || die'),
+    "lock-inherited": ('< /dev/null 9>&-', '< /dev/null'),
+    "no-check-after-verification": ('        ((NOW < DEADLINE)) && return 0\n        return 1\n', '        return 0\n'),
+    "bare-return-in-trap": ('        ((NOW < DEADLINE)) && return 0\n        return 1\n',
+                            '        ((NOW < DEADLINE))\n        return\n'),
+    "readlink-status-ignored": ('exe_of exe "$PID" || return 1', 'exe_of exe "$PID"'),
+    # The sample and the re-check after the second stamp cover each other, so both lose the check.
+    "main-pid-status-ignored": [('  main_pid || return 1\n', '  main_pid\n'), ('&& main_pid && [', '&& { main_pid || :; } && [')],
+    "running-exe-not-saved": ('|| running=/proc/$PID/exe', '|| :'),
+    "restore-copy-not-verified": ('bounded cmp -s "$1" "$2.activate-tmp" &&\n    ', ''),
+    "command-substitution": ('  secs t "$left"\n', '  t=$(printf 1)\n'),
+    "second-signal-not-ignored": ("trap '' INT TERM HUP PIPE", "trap - INT TERM HUP"),
+    "backup-not-checked-before-restore": ('  intact "$BACKUP/unit" "$UNIT_SHA" && put', '  put'),
+    "unit-copy-not-verified": ('[ -s "$BACKUP/unit" ] && bounded cmp -s "$LIVE" "$BACKUP/unit" || die', 'true || die'),
+    "no-rollback-on-signal": ('  trap finish_rollback INT TERM HUP\n', "  trap 'exit 130' INT TERM HUP\n  trap - EXIT\n"),
+    "no-recheck-after-stamp": (' && still "$1"; then', '; then'),
+    "recheck-ignores-unit-state": ('[ "$state" = active ] && main_pid', 'main_pid'),
+    "recheck-ignores-main-pid": ('[ "$PID" = "$sample" ] &&', ':  &&'),
+    "recheck-ignores-executable": ('exe_of exe "$PID" && [ "$exe" = "$1" ]\n}', 'exe_of exe "$PID"\n}'),
+    "writers-drop-lock": ('install | mv | rm | cp | mkdir | mktemp | chmod)', 'nothing)'),
+    "rename-drops-lock": ('install | mv | rm', 'install | rm'),
+    "manual-checks-removed": ('  say "  python3 tools/ultimo_aliento.py --estado', '  true "'),
+    "manual-binary-sha-removed": ('|| say "  sha256sum $BACKUP/bin', '|| : "'),
+    "restart-unbounded": ('  bounded systemctl restart "$UNIT" && accept', '  systemctl restart "$UNIT" && accept'),
+}
+survivors = []
+wanted = sys.argv[2:] or list(mutants)
+for name in wanted:
+    mutated = source
+    for old, new in mutants[name] if isinstance(mutants[name], list) else [mutants[name]]:
+        assert source.count(old) == 1, (name, source.count(old))
+        mutated = mutated.replace(old, new)
+    root = base / name
+    shutil.rmtree(root, ignore_errors=True)
+    (root / card).mkdir(parents=True)
+    for sub in ("systemd", "tools"):
+        (root / sub).mkdir()
+    shutil.copy(repo / "systemd/bb-ultimo-aliento.service", root / "systemd")
+    shutil.copy(repo / "tools/ultimo_aliento.py", root / "tools")
+    for file in ("rehearsal.sh", "previous-block.sh"):
+        shutil.copy(repo / card / file, root / card)
+    (root / card / "activate.sh").write_text(mutated)
+    result = subprocess.run(["bash", str(root / card / "rehearsal.sh")], capture_output=True, text=True,
+                            stdin=subprocess.DEVNULL, timeout=600)
+    failed = [line.split(":")[0].removeprefix("FAIL ") for line in result.stdout.splitlines() if line.startswith("FAIL ")]
+    print(f"{name}: rc={result.returncode} failing={len(failed)} {failed[:4]}")
+    if result.returncode == 0:
+        survivors.append(name)
+    shutil.rmtree(root)
+print(f"mutants: {len(wanted)}, survivors: {survivors}")

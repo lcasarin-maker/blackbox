@@ -1,0 +1,40 @@
+"""Why activate.sh has no command substitution: bash 5.2 can spin when a trapped SIGINT lands inside one.
+
+Usage: python3 <this file> [RUNS]. Counts hangs of two otherwise equal loops, one reading through $(...) and one
+through a file. It touches nothing outside a temporary directory next to this file.
+"""
+import os, pathlib, random, signal, subprocess, sys, tempfile
+from concurrent.futures import ThreadPoolExecutor
+
+HEAD = "trap 'trap \"\" INT; exit 7' INT\n"
+LOOP = "while :; do observe; timeout -s KILL 5 sleep 0.01; done\n"
+SHAPES = {
+    "command substitution": 'observe() { local out; out=$(timeout -s KILL 5 echo x) || return 1; }\n',
+    "output through a file": 'observe() { local out; timeout -s KILL 5 echo x > out.$$ || return 1; read -r out < out.$$; }\n',
+}
+runs = int(sys.argv[1]) if len(sys.argv) > 1 else 3000
+
+
+def one(script, cwd):
+    process = subprocess.Popen(["/usr/bin/bash", script], cwd=cwd, start_new_session=True,
+                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        process.wait(timeout=random.uniform(0.02, 0.15))
+        return "early"
+    except subprocess.TimeoutExpired:
+        os.killpg(process.pid, signal.SIGINT)
+    try:
+        return process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
+        return "hang"
+
+
+with tempfile.TemporaryDirectory(dir=pathlib.Path(__file__).parent) as work:
+    for name, body in SHAPES.items():
+        script = pathlib.Path(work, "loop.sh")
+        script.write_text(HEAD + body + LOOP)
+        with ThreadPoolExecutor(8) as pool:
+            results = list(pool.map(lambda _: one(str(script), work), range(runs)))
+        print(f"{name}: {results.count('hang')} hangs in {runs} runs, {results.count(7)} exited through the trap")

@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Random INT, TERM and HUP on activate.sh under the rehearsal substitutes. No run may hang or end half done.
+# Usage, from the repository root: bash <this file> [RUNS] [ACTIVATE_SH_TO_TEST]
+set -euo pipefail
+card=$(cd "$(dirname "$0")" && pwd)
+generated=$card/.signal-stress-generated.sh
+trap 'rm -f "$generated"' EXIT
+{
+  sed '/^# --- Run everything in parallel/,$d' "$card/rehearsal.sh"
+  cat <<'CASES'
+runs=$1
+[ -z "${2-}" ] || script=$2
+one() {
+  local pid guard sig flags='' sigs=(INT TERM HUP)
+  sig=${sigs[$((RANDOM % 3))]}
+  (($1 % 2)) || flags=stamp-stalled # half of the runs keep polling, where the signal meets the reads
+  setup "s$1" had $flags
+  launch out &
+  pid=$!
+  (sleep 25; kill -KILL -- "-$pid" 2> /dev/null && : > "$M/hung") &
+  guard=$!
+  if [ -n "$flags" ]; then sleep "$((RANDOM % 3)).$((RANDOM % 10))$((RANDOM % 10))"; else sleep "0.$((RANDOM % 10))$((RANDOM % 10))"; fi
+  kill "-$sig" -- "-$pid" 2> /dev/null || true
+  rc=0
+  wait "$pid" 2> /dev/null || rc=$?
+  kill "$guard" 2> /dev/null || true
+  state="$(unit_is) $(bin_is) $(writer_is)"
+  if [ -e "$M/hung" ]; then echo HUNG
+  elif [ -e "$M/violation" ]; then echo ESCAPED
+  elif [[ $rc == 0 && $state == "new new new" ]]; then echo ok-relief
+  elif [[ $rc == 1 && $state == "old old prev" ]]; then echo ok-rollback
+  elif [[ $rc =~ ^(3|129|130|143)$ && $state == "old old prev" && ! -e $M/armed ]]; then echo ok-untouched
+  else echo "BAD rc=$rc $state"; fi
+}
+mkdir -p "$work/cases" "$work/results"
+for ((i = 1; i <= runs; i++)); do
+  while (($(jobs -rp | wc -l) >= 16)); do wait -n || true; done
+  one "$i" > "$work/results/$i" 2>&1 &
+done
+wait
+cat "$work"/results/* | sort | uniq -c
+printf 'signal stress: %s runs, %s s\n' "$runs" "$SECONDS"
+! cat "$work"/results/* | grep -qvE '^ok-'
+CASES
+} > "$generated"
+bash "$generated" "${1:-600}" "${2-}"
