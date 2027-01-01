@@ -80,10 +80,12 @@ def test_escritura_atomica_negative_control_direct_printf_truncates(tmp_path):
     original = b'{"old":true}\n'
     destination.write_bytes(original)
     payload = '{"new":"' + "x" * 8192 + '"}'
+    env = {k: v for k, v in os.environ.items() if k not in ("BASH_ENV", "BB_COV_TRAZA", "BASH_XTRACEFD")}
     result = subprocess.run(
         ["bash", "-c", 'ulimit -f 1\nprintf "%s\\n" "$2" >> "$1"', "test", str(destination), payload],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
+        env=env,
         check=False,
     )
     assert result.returncode != 0
